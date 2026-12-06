@@ -164,6 +164,7 @@ Tab で、コマンド、そのオプション、場面に合う ID を補完し
 | `--with-ttyd` / `--without-ttyd` | `open`、`add`、`set` | 起動のたびにブラウザの端末として公開する / tmux のみ。新しいエージェントの既定は、tmux のみ |
 | `--port <n>` | `open`、`add`、`set`、`ttyd` | ttyd のポート。これだけを指定すると `--with-ttyd` の意味になる。`--without-ttyd` と一緒に指定すると、あとの `ttyd <id>` のためにポートを取っておくだけ |
 | `--autostart` / `--no-autostart` | `open`(`--autostart` のみ)、`add`、`set` | `start --autostart` で起動するかどうか |
+| `--remote-control` / `--no-remote-control` | `open`、`add`、`set` | このエージェントの起動後に、`/remote-control` を毎回送るか、送らないか。指定しなければ、設定に従う。`--default-remote-control`(`add`、`set`)は、保存した指定を消す |
 | `--mode new\|resume\|continue` | `add`、`set` | `start` のときの会話。既定は `new` |
 | `--resume`、`--continue` / `-c` | `open` | 同じ選択を、その1回の起動にだけ使う。保存済みのモードは変えない |
 | `--once` | `open` | 使い捨てのセッション。登録せず、claude の終了時に消える |
@@ -220,6 +221,7 @@ curl -fsSL https://raw.githubusercontent.com/yelnis/claude-session-launcher/main
 |---|---|---|
 | `claude_config_dir` | なし | 全エージェントに使う `CLAUDE_CONFIG_DIR` |
 | `remote_control` | `1` | 起動後に `/remote-control <id>` を送る |
+| `remote_control_disabled` | なし | Remote Control を無効にするアカウントの Claude 設定ディレクトリ(そのアカウントで使えない場合など)。複数あるときは `:` で区切る。ここに書いたディレクトリを使うエージェントには、`/remote-control` を送らない |
 | `port_min` | `7700` | エージェントに ttyd のポートを割り当てるときに探す範囲の先頭。ポートは一度選ぶと保存される |
 | `port_max` | `7799` | 探す範囲の末尾 |
 | `ttyd_interface` | なし | ttyd が待ち受ける場所(`lo`、インターフェース名、IP アドレス)。なしなら、すべてのインターフェース(ネットワークから届く) |
@@ -236,10 +238,13 @@ curl -fsSL https://raw.githubusercontent.com/yelnis/claude-session-launcher/main
 | `mode` | `new` | `start` のときの会話: `new`、`resume`、`continue` |
 | `autostart` | `0` | `1`: `start --autostart` で起動する |
 | `claude_config_dir` | なし | このエージェントだけの `CLAUDE_CONFIG_DIR` |
+| `remote_control` | なし | `1` か `0`: このエージェントの起動後に `/remote-control` を送るか、送らないか。書かなければ、全体の設定に従う |
 
 各キーの詳しい説明、注意点、優先順位は、[`examples/config.example`](examples/config.example) と [`examples/agents/example.conf`](examples/agents/example.conf) のコメントにあります。この表にないキーを書くと、「unknown key」と警告されます(書き間違いに気づけます)。
 
 環境変数 `TTYD_CREDENTIAL`(`ttyd_credential` に対応)と `REMOTE_CONTROL`(`remote_control` に対応)は、ファイルの値より優先されます。
+
+`/remote-control` を送るかどうかは、次のうち、最初に値があるもので決まります: 環境変数 `REMOTE_CONTROL`、エージェント自身の `remote_control`、`remote_control_disabled`(エージェントの Claude 設定ディレクトリが書かれていれば、送らない)、全体の `remote_control`。
 
 ## 安全面
 

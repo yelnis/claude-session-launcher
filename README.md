@@ -165,6 +165,7 @@ Tab then completes the commands, their options and the IDs that fit: running age
 | `--with-ttyd` / `--without-ttyd` | `open`, `add`, `set` | Serve the agent in the browser on every start, or tmux only. Default for a new agent: tmux only |
 | `--port <n>` | `open`, `add`, `set`, `ttyd` | ttyd port. Alone it implies `--with-ttyd`; with `--without-ttyd` it only reserves the port for a later `ttyd <id>` |
 | `--autostart` / `--no-autostart` | `open` (`--autostart` only), `add`, `set` | Whether `start --autostart` starts the agent |
+| `--remote-control` / `--no-remote-control` | `open`, `add`, `set` | Type `/remote-control` after every start of this agent, or never. Not given: the settings decide. `--default-remote-control` (`add`, `set`) removes a saved choice |
 | `--mode new\|resume\|continue` | `add`, `set` | Conversation that `start` uses. Default: `new` |
 | `--resume`, `--continue` / `-c` | `open` | The same choice for this one start; the saved mode is not changed |
 | `--once` | `open` | Throwaway session: not registered, removed when claude exits |
@@ -221,6 +222,7 @@ Global settings (`config`, section `[launch_claude]`):
 |---|---|---|
 | `claude_config_dir` | not set | `CLAUDE_CONFIG_DIR` for all agents |
 | `remote_control` | `1` | Send `/remote-control <id>` after start |
+| `remote_control_disabled` | not set | Claude config directories (accounts) for which Remote Control is turned off, for example because the account cannot use it. Several: separated by `:`. Agents that use one of them get no `/remote-control` |
 | `port_min` | `7700` | First port tried when an agent gets a ttyd port. The port is chosen once and saved |
 | `port_max` | `7799` | Last port tried |
 | `ttyd_interface` | not set | Where ttyd listens (`lo`, an interface name or an IP address). Not set: every interface, so reachable from the network |
@@ -237,10 +239,13 @@ Per-agent settings (`agents/<id>.conf`, section `[agent]`), normally written by 
 | `mode` | `new` | Conversation used by `start`: `new`, `resume` or `continue` |
 | `autostart` | `0` | `1`: started by `start --autostart` |
 | `claude_config_dir` | not set | `CLAUDE_CONFIG_DIR` for this agent only |
+| `remote_control` | not set | `1` or `0`: send `/remote-control` after start, or not, for this agent. Not set: the global settings decide |
 
 Details, notes and the exact precedence of each key are in the comments of [`examples/config.example`](examples/config.example) and [`examples/agents/example.conf`](examples/agents/example.conf). A key that is not in these tables is reported as unknown, which catches typos.
 
-Two environment variables override the file: `TTYD_CREDENTIAL` (for `ttyd_credential`) and `REMOTE_CONTROL` (for `remote_control`).
+Two environment variables override the files: `TTYD_CREDENTIAL` (for `ttyd_credential`) and `REMOTE_CONTROL` (for `remote_control`).
+
+Whether `/remote-control` is typed is decided by the first of these that is set: the environment variable `REMOTE_CONTROL`, the agent's own `remote_control`, `remote_control_disabled` (if it lists the agent's Claude config directory: no), the global `remote_control`.
 
 ## Security
 

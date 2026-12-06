@@ -19,8 +19,17 @@
 # claude_config_dir = ~/.claude-work
 
 # 1: type "/remote-control <id>" once the session is ready. 0: do not.
-# The environment variable REMOTE_CONTROL overrides this.
+# One agent can differ: "remote_control" in its own file (set <id> --no-remote-control).
+# The environment variable REMOTE_CONTROL overrides all of this for one run.
 # remote_control = 1
+
+# Claude config directories (accounts) for which Remote Control is turned off,
+# for example because the organization does not allow it. Several: separate
+# them with ":".
+# Agents that use one of these directories are started without "/remote-control",
+# unless the agent's own file says remote_control = 1. Name ~/.claude for the
+# default account.
+# remote_control_disabled = ~/.claude-work
 
 # --- ttyd ports --------------------------------------------------------------
 

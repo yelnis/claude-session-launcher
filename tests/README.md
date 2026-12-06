@@ -138,6 +138,11 @@ None of the tests starts the real Claude Code, and none touches your own setting
 | `test_resume_falls_back_to_new_without_transcript` | Resume without a saved conversation file starts a new conversation and says so |
 | `test_resume_uses_uuid_when_transcript_exists` | Resume with a saved conversation file runs `claude --resume <uuid>` |
 | `test_continue_renames_and_respects_remote_control_off` | Continue runs `claude --continue`, sends `/rename <id>`, and sends no `/remote-control` when it is turned off |
+| `test_remote_control_per_agent` | `--remote-control` / `--no-remote-control` are saved for the agent and win over the global `remote_control`, in both directions; an agent without a choice follows the global value and has no key in its file |
+| `test_remote_control_set_and_back_to_default` | `set --no-remote-control` saves the choice, `--default-remote-control` removes it again; the two options cannot be combined |
+| `test_remote_control_disabled_for_an_account` | Agents whose config directory is listed in `remote_control_disabled` get no `/remote-control`; other accounts do; the agent's own `--remote-control` still wins |
+| `test_remote_control_disabled_for_the_default_account` | `~/.claude` in the list covers agents without a config directory; `REMOTE_CONTROL=1` in the environment wins for that run |
+| `test_remote_control_options_of_open` | `open --no-remote-control` saves the choice; with `--once` it applies to that session; `REMOTE_CONTROL=0` wins over `--remote-control`; `--default-remote-control` is not an option of `open` |
 | `test_claude_config_dir_is_quoted_and_once_cleans_up` | A config directory with a space is quoted; a throwaway session's command ends with its own cleanup |
 | `test_ttyd_is_started_with_credential` | The password is passed to `ttyd -c` |
 | `test_pretrust_writes_claude_json` | The work directory is marked as trusted in `.claude.json`; what is already there, and the file's permissions, are kept |

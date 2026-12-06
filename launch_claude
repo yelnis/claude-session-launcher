@@ -36,9 +36,9 @@ ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 MODES = ("new", "resume", "continue")
 LOOPBACK = ("lo", "lo0", "127.0.0.1", "::1")
 # Keys understood in the settings files; anything else is reported as a likely typo.
-CONFIG_KEYS = ("claude_config_dir", "port_min", "port_max", "remote_control", "ttyd_credential",
-               "ttyd_interface", "ttyd_warning")
-AGENT_KEYS = ("dir", "ttyd", "port", "mode", "autostart", "claude_config_dir")
+CONFIG_KEYS = ("claude_config_dir", "port_min", "port_max", "remote_control",
+               "remote_control_disabled", "ttyd_credential", "ttyd_interface", "ttyd_warning")
+AGENT_KEYS = ("dir", "ttyd", "port", "mode", "autostart", "claude_config_dir", "remote_control")
 
 DEFAULT_PORT_MIN = 7700
 DEFAULT_PORT_MAX = 7799
@@ -108,11 +108,17 @@ open options:
   --claude-config-dir <path>
                      CLAUDE_CONFIG_DIR for this agent, e.g. a second account ('default' removes it)
   --autostart        mark the agent for 'start --autostart'
+  --remote-control | --no-remote-control
+                     type /remote-control after every start of this agent, or never
+                     (default: the settings file decides)
 
 add / set options:
   --dir <path>  --port <n>  --with-ttyd | --without-ttyd (default)  --claude-config-dir <path>
   --mode new|resume|continue             conversation used by 'start' (default: new)
   --autostart | --no-autostart
+  --remote-control | --no-remote-control | --default-remote-control
+                                         /remote-control after start: always, never, or as the
+                                         settings file says (default)
 
 Files (all optional; commented samples: https://github.com/yelnis/claude-session-launcher/tree/main/examples):
   settings   ${XDG_CONFIG_HOME:-~/.config}/launch_claude/config
@@ -120,7 +126,8 @@ Files (all optional; commented samples: https://github.com/yelnis/claude-session
   state      ${XDG_STATE_HOME:-~/.local/state}/launch_claude/
 
 Environment:
-  REMOTE_CONTROL=0       do not send /remote-control after start
+  REMOTE_CONTROL=0       do not send /remote-control after start (1: send it); for this run it
+                         wins over every saved setting
   TTYD_CREDENTIAL=u:p    protect ttyd with basic auth (ttyd -c)
 """
 
@@ -224,10 +231,29 @@ def clean_path(value):
 
 
 def agent_settings(settings, agent):
-    """The settings one agent runs with: its own claude_config_dir wins over the global one."""
+    """The settings one agent runs with.
+
+    Its own claude_config_dir wins over the global one. Whether /remote-control is typed
+    is decided by the first of these that says anything: the environment variable
+    REMOTE_CONTROL, the agent's own remote_control, remote_control_disabled (the
+    accounts it is turned off for), the global remote_control.
+    """
+    settings = dict(settings)
     if agent and agent.get("claude_config_dir"):
-        settings = dict(settings, claude_config_dir=agent["claude_config_dir"])
+        settings["claude_config_dir"] = agent["claude_config_dir"]
+    own = agent.get("remote_control") if agent else None
+    if settings["remote_control_env"] is not None:
+        settings["remote_control"] = settings["remote_control_env"]
+    elif own is not None:
+        settings["remote_control"] = own
+    elif os.path.abspath(str(claude_data_dir(settings))) in settings["remote_control_disabled"]:
+        settings["remote_control"] = False
     return settings
+
+
+def parse_dirs(value):
+    """A list of directories, separated by ':' or by line breaks."""
+    return [clean_path(part) for part in re.split(r"[:\n]", value or "") if part.strip()]
 
 
 def parse_interface(value):
@@ -253,6 +279,8 @@ def load_settings():
         "port_min": as_int(raw.get("port_min"), DEFAULT_PORT_MIN, "port_min"),
         "port_max": as_int(raw.get("port_max"), DEFAULT_PORT_MAX, "port_max"),
         "remote_control": as_bool(raw.get("remote_control"), True),
+        "remote_control_env": None,
+        "remote_control_disabled": parse_dirs(raw.get("remote_control_disabled")),
         "ttyd_credential": None,
         "ttyd_interface": parse_interface(raw.get("ttyd_interface")),
         "ttyd_warning": as_bool(raw.get("ttyd_warning"), True),
@@ -273,8 +301,8 @@ def load_settings():
             pass
     settings["ttyd_credential"] = os.environ.get("TTYD_CREDENTIAL", "").strip() or cred or None
 
-    if "REMOTE_CONTROL" in os.environ:
-        settings["remote_control"] = as_bool(os.environ["REMOTE_CONTROL"], True)
+    if os.environ.get("REMOTE_CONTROL", "").strip():
+        settings["remote_control_env"] = as_bool(os.environ["REMOTE_CONTROL"], True)
     return settings
 
 
@@ -316,6 +344,8 @@ def load_agent(agent_id):
         "mode": mode,
         "autostart": as_bool(raw.get("autostart"), False),
         "claude_config_dir": clean_path(raw.get("claude_config_dir")),
+        # None: not set here; the settings file decides (see agent_settings).
+        "remote_control": as_bool(raw["remote_control"]) if raw.get("remote_control", "").strip() else None,
     }
 
 
@@ -327,6 +357,7 @@ def save_agent(agent_id, agent):
         "mode": agent["mode"],
         "autostart": 1 if agent["autostart"] else 0,
         "claude_config_dir": agent.get("claude_config_dir"),
+        "remote_control": None if agent.get("remote_control") is None else int(agent["remote_control"]),
     })
 
 
@@ -373,6 +404,8 @@ def describe(agent):
     parts.append("autostart=%d" % (1 if agent["autostart"] else 0))
     if agent.get("claude_config_dir"):
         parts.append("claude_config_dir=" + agent["claude_config_dir"])
+    if agent.get("remote_control") is not None:
+        parts.append("remote_control=%d" % agent["remote_control"])
     return ", ".join(parts)
 
 
@@ -960,6 +993,17 @@ def add_ttyd_options(parser):
     parser.add_argument("--claude-config-dir", dest="claude_config_dir")
 
 
+def add_remote_control_options(parser, with_default=False):
+    """--remote-control / --no-remote-control: True / False; "default" removes the saved choice."""
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--remote-control", dest="remote_control", action="store_const", const=True,
+                       default=None)
+    group.add_argument("--no-remote-control", dest="remote_control", action="store_const", const=False)
+    if with_default:
+        group.add_argument("--default-remote-control", dest="remote_control", action="store_const",
+                           const="default")
+
+
 def config_dir_arg(value):
     """--claude-config-dir: a path, or 'default' to remove the per-agent setting."""
     if value.strip().lower() in ("", "default"):
@@ -977,7 +1021,8 @@ def new_agent(settings, agent_id, args, mode="new"):
     with_ttyd = args.ttyd is True or (args.ttyd is None and args.port is not None)
     agent = {"dir": resolve_dir(args.directory or os.getcwd()), "ttyd": with_ttyd,
              "port": None, "mode": mode, "autostart": bool(args.autostart),
-             "claude_config_dir": config_dir_arg(args.claude_config_dir or "")}
+             "claude_config_dir": config_dir_arg(args.claude_config_dir or ""),
+             "remote_control": None if args.remote_control == "default" else args.remote_control}
     if args.port is not None:
         validate_port(args.port, agent_id)
         agent["port"] = args.port  # with --without-ttyd: reserved for later
@@ -1016,6 +1061,8 @@ def apply_changes(settings, agent_id, agent, args):
         agent["mode"] = args.mode
     if args.autostart is not None:
         agent["autostart"] = args.autostart
+    if args.remote_control is not None:
+        agent["remote_control"] = None if args.remote_control == "default" else args.remote_control
     return agent != before
 
 
@@ -1061,6 +1108,7 @@ def cmd_open(argv):
     parser.add_argument("--autostart", action="store_const", const=True, default=None)
     parser.add_argument("--mode")
     add_ttyd_options(parser)
+    add_remote_control_options(parser)
     parser.add_argument("positional", nargs="*")
     args = parser.parse_args(argv)
     if args.mode is not None:
@@ -1094,7 +1142,7 @@ def cmd_open(argv):
     require_valid_id(agent_id)
     agent = load_agent(agent_id)
     changed = any(v is not None for v in (args.directory, args.port, args.ttyd, args.autostart,
-                                          args.claude_config_dir))
+                                          args.claude_config_dir, args.remote_control))
 
     if session_exists(agent_id):
         if agent is None:
@@ -1154,10 +1202,10 @@ def open_once(settings, agent_id, args):
         port = args.port
     elif args.ttyd is True:
         port = pick_free_port(settings, agent_id)
-    if args.claude_config_dir is not None:
-        settings = dict(settings, claude_config_dir=config_dir_arg(args.claude_config_dir)
-                        or settings["claude_config_dir"])
-    return 0 if launch_session(settings, agent_id, directory, port, "new", once=True) else 1
+    own = {"claude_config_dir": config_dir_arg(args.claude_config_dir or ""),
+           "remote_control": args.remote_control}
+    return 0 if launch_session(agent_settings(settings, own), agent_id, directory, port, "new",
+                               once=True) else 1
 
 
 def parse_add_set(command, argv):
@@ -1168,6 +1216,7 @@ def parse_add_set(command, argv):
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--autostart", dest="autostart", action="store_const", const=True, default=None)
     group.add_argument("--no-autostart", dest="autostart", action="store_const", const=False)
+    add_remote_control_options(parser, with_default=True)
     args = parser.parse_args(argv)
     require_valid_id(args.id)
     return args
@@ -1419,10 +1468,12 @@ def cmd_list(argv):
 # What the shell completion offers after each command: its options, and which IDs.
 # IDs: "running", "stopped" (registered and not running), "registered", or None.
 ADD_SET_OPTIONS = ("--dir", "--port", "--with-ttyd", "--without-ttyd", "--mode", "--autostart",
-                   "--no-autostart", "--claude-config-dir")
+                   "--no-autostart", "--claude-config-dir", "--remote-control", "--no-remote-control",
+                   "--default-remote-control")
 COMPLETION = {
     "open": (("--resume", "--continue", "--once", "--with-ttyd", "--without-ttyd", "--port", "--dir",
-              "--claude-config-dir", "--autostart"), "stopped"),
+              "--claude-config-dir", "--autostart", "--remote-control", "--no-remote-control"),
+             "stopped"),
     "start": (("--autostart",), "stopped"),
     "stop": (("--all", "--stop-own-session"), "running"),
     "attach": ((), "running"),

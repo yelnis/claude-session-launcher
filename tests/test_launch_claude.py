@@ -73,7 +73,7 @@ def test_open_registers_and_starts(lc, workdir, capsys):
     assert lc.main(["open", "review"]) == 0
     agent = lc.load_agent("review")
     assert agent == {"dir": str(workdir), "ttyd": False, "port": None, "mode": "new", "autostart": False,
-                     "claude_config_dir": None}
+                     "claude_config_dir": None, "remote_control": None}
     assert lc.fake.launched == [("review", str(workdir), None, "new", False)]  # tmux only by default
     assert "Registered [review]" in capsys.readouterr().out
 
@@ -231,7 +231,8 @@ def test_add_does_not_start(lc, workdir):
     assert lc.main(["add", "coder", "--port", "7683", "--mode", "continue", "--autostart"]) == 0
     assert lc.fake.launched == []
     assert lc.load_agent("coder") == {"dir": str(workdir), "ttyd": True, "port": 7683,
-                                      "mode": "continue", "autostart": True, "claude_config_dir": None}
+                                      "mode": "continue", "autostart": True, "claude_config_dir": None,
+                                      "remote_control": None}
 
 
 def test_add_twice_is_an_error(lc, workdir, capsys):
@@ -483,8 +484,9 @@ def test_ini_round_trip_keeps_percent_signs(lc, tmp_path):
 def test_settings_defaults_without_files(lc):
     settings = lc.load_settings()
     assert settings == {"claude_config_dir": None, "port_min": 7700, "port_max": 7799,
-                        "remote_control": True, "ttyd_credential": None, "ttyd_interface": None,
-                        "ttyd_warning": True}
+                        "remote_control": True, "remote_control_env": None,
+                        "remote_control_disabled": [], "ttyd_credential": None,
+                        "ttyd_interface": None, "ttyd_warning": True}
 
 
 def test_settings_from_file_and_environment(lc, monkeypatch, capsys):
@@ -505,7 +507,8 @@ def test_settings_from_file_and_environment(lc, monkeypatch, capsys):
     monkeypatch.setenv("REMOTE_CONTROL", "1")
     monkeypatch.setenv("TTYD_CREDENTIAL", "env:secret")
     settings = lc.load_settings()
-    assert settings["remote_control"] is True and settings["ttyd_credential"] == "env:secret"
+    assert settings["remote_control_env"] is True and settings["ttyd_credential"] == "env:secret"
+    assert lc.agent_settings(settings, None)["remote_control"] is True
     assert capsys.readouterr().err == ""
 
 
@@ -513,7 +516,8 @@ def test_hand_written_agent_file(lc, tmp_path):
     lc.agents_dir().mkdir(parents=True)
     agent_file(lc, "hand").write_text("# comment\n[agent]\ndir = ~/proj\nttyd = 1\nport = 7711\n")
     assert lc.load_agent("hand") == {"dir": os.path.expanduser("~/proj"), "ttyd": True, "port": 7711,
-                                     "mode": "new", "autostart": False, "claude_config_dir": None}
+                                     "mode": "new", "autostart": False, "claude_config_dir": None,
+                                     "remote_control": None}
 
 
 # ---- launching (real launch_session, tmux command faked) ----------------
@@ -593,6 +597,84 @@ def test_continue_renames_and_respects_remote_control_off(launcher, workdir, mon
     monkeypatch.setenv("REMOTE_CONTROL", "0")
     assert launcher.main(["open", "--continue", "--without-ttyd", "aa"]) == 0
     assert typed(launcher) == ["claude --continue || claude --name aa", "/rename aa"]
+
+
+def remote_control_typed(launcher, agent_id):
+    return ("/remote-control " + agent_id) in typed(launcher)
+
+
+def restart_clean(launcher, *ids):
+    for agent_id in ids:
+        launcher.kill_session(agent_id)
+    del launcher.calls[:]
+
+
+def test_remote_control_per_agent(launcher, workdir, capsys):
+    # The agent's own choice wins over the settings file, in both directions.
+    assert launcher.main(["add", "on", "--remote-control"]) == 0
+    assert launcher.main(["add", "off", "--no-remote-control"]) == 0
+    assert launcher.main(["add", "plain"]) == 0
+    assert "remote_control=0" in capsys.readouterr().out
+    assert [launcher.load_agent(i)["remote_control"] for i in ("on", "off", "plain")] == [True, False, None]
+    assert "remote_control =" not in agent_file(launcher, "plain").read_text()
+
+    assert launcher.main(["start", "on", "off", "plain"]) == 0
+    assert [remote_control_typed(launcher, i) for i in ("on", "off", "plain")] == [True, False, True]
+
+    restart_clean(launcher, "on", "off", "plain")
+    write_config(launcher, "remote_control = 0\n")
+    assert launcher.main(["start", "on", "off", "plain"]) == 0
+    assert [remote_control_typed(launcher, i) for i in ("on", "off", "plain")] == [True, False, False]
+
+
+def test_remote_control_set_and_back_to_default(launcher, workdir, capsys):
+    assert launcher.main(["add", "aa"]) == 0
+    assert launcher.main(["set", "aa", "--no-remote-control"]) == 0
+    assert launcher.load_agent("aa")["remote_control"] is False
+    assert launcher.main(["set", "aa", "--no-remote-control"]) == 0
+    assert "nothing to change" in capsys.readouterr().out
+    assert launcher.main(["set", "aa", "--default-remote-control"]) == 0
+    assert launcher.load_agent("aa")["remote_control"] is None
+    assert "remote_control =" not in agent_file(launcher, "aa").read_text()
+    assert launcher.main(["set", "aa", "--remote-control", "--no-remote-control"]) == 1
+
+
+def test_remote_control_disabled_for_an_account(launcher, workdir, tmp_path):
+    # Accounts that cannot use Remote Control: named once in the settings file,
+    # off for every agent of that account unless the agent says otherwise.
+    work, other = tmp_path / "claude-work", tmp_path / "claude-other"
+    for path in (work, other):
+        path.mkdir()
+    write_config(launcher, "remote_control_disabled = %s:%s/\n" % (tmp_path / "gone", work))
+    launcher.main(["add", "w1", "--claude-config-dir", str(work)])
+    launcher.main(["add", "w2", "--claude-config-dir", str(work), "--remote-control"])
+    launcher.main(["add", "o1", "--claude-config-dir", str(other)])
+    launcher.main(["add", "d1"])
+    assert launcher.main(["start", "w1", "w2", "o1", "d1"]) == 0
+    assert [remote_control_typed(launcher, i) for i in ("w1", "w2", "o1", "d1")] == [False, True, True, True]
+
+
+def test_remote_control_disabled_for_the_default_account(launcher, workdir, monkeypatch):
+    write_config(launcher, "remote_control_disabled = ~/.claude\n")
+    launcher.main(["add", "aa"])
+    assert launcher.main(["start", "aa"]) == 0
+    assert not remote_control_typed(launcher, "aa")
+    # the environment variable is for this run and wins over everything saved
+    restart_clean(launcher, "aa")
+    monkeypatch.setenv("REMOTE_CONTROL", "1")
+    assert launcher.main(["start", "aa"]) == 0
+    assert remote_control_typed(launcher, "aa")
+
+
+def test_remote_control_options_of_open(launcher, workdir, monkeypatch):
+    assert launcher.main(["open", "--no-remote-control", "aa"]) == 0
+    assert launcher.load_agent("aa")["remote_control"] is False and not remote_control_typed(launcher, "aa")
+    assert launcher.main(["open", "--once", "--no-remote-control", "tmp1"]) == 0
+    assert not remote_control_typed(launcher, "tmp1")
+    monkeypatch.setenv("REMOTE_CONTROL", "0")
+    assert launcher.main(["open", "--once", "--remote-control", "tmp2"]) == 0
+    assert not remote_control_typed(launcher, "tmp2")
+    assert launcher.main(["open", "--default-remote-control", "bb"]) == 1
 
 
 def test_claude_config_dir_is_quoted_and_once_cleans_up(launcher, workdir):

@@ -44,7 +44,9 @@ launch_claude set coder --no-autostart
 launch_claude set coder --mode resume
 ```
 
-Options: `--dir <path>`, `--port <n>`, `--with-ttyd` / `--without-ttyd`, `--claude-config-dir <path>`, `--mode new|resume|continue`, `--autostart` / `--no-autostart`.
+Options: `--dir <path>`, `--port <n>`, `--with-ttyd` / `--without-ttyd`, `--claude-config-dir <path>`, `--mode new|resume|continue`, `--autostart` / `--no-autostart`, `--remote-control` / `--no-remote-control` / `--default-remote-control`.
+
+`--remote-control` and `--no-remote-control` save, for this agent, whether `/remote-control` is typed after a start; `--default-remote-control` removes the saved choice, so that the global settings decide again. For an account that cannot use Remote Control at all, name its Claude config directory once in the global settings instead (`remote_control_disabled = ~/.claude-work`): every agent that uses this directory is then started without `/remote-control`, with no option needed. The first of these that is set decides: the environment variable `REMOTE_CONTROL`, the agent's own setting, `remote_control_disabled`, the global `remote_control`.
 
 ## start
 

@@ -30,7 +30,7 @@ launch_claude list --running                # what is running
 | `open` or `add`, no `--mode` | Saved mode is `new`: after a reboot the agent comes back with an **empty** conversation |
 | `open` or `add`, no `--autostart` | The agent is **not** started after a reboot |
 | `open --once` | Nothing is registered |
-| No global settings | `/remote-control <id>` is typed into every session after start |
+| No global settings | `/remote-control <id>` is typed into every session after start. It fails, harmlessly but visibly on the screen, for an account that cannot use Remote Control |
 
 When a ttyd is started without a password on an interface other than loopback, `open`, `start` and `ttyd <id>` print a warning, once per run. Pass it on to the user; do not silence it with `ttyd_warning = 0` unless the user says the port is protected another way.
 
@@ -54,7 +54,7 @@ When a ttyd is started without a password on an interface other than loopback, `
 1. Is a browser terminal wanted at all? Remote Control and `tmux attach` work without it. If yes: from where will it be opened (this machine only, a trusted network, anywhere), and is a firewall, VPN or SSH access in place? If you cannot get an answer, do not pass `--with-ttyd`.
 2. Should the terminal have a password? It is basic auth over plain HTTP and is visible in the process list to other users of the machine.
 3. After a reboot, should each agent return to its previous conversation (`--mode continue` or `resume`) or start empty (`new`)?
-4. Is Remote Control wanted, and is Claude Code logged in with a claude.ai account for the config directory in use?
+4. Is Remote Control wanted, and is Claude Code logged in with a claude.ai account for the config directory in use? Can every account use it? Some organizations turn it off. For such an account, put its config directory into the global settings (`remote_control_disabled = ~/.claude-work`; several separated by `:`; `~/.claude` for the default account): its agents then start without `/remote-control`. For a single agent, use `add` / `set <id> --no-remote-control`.
 5. Is a `CLAUDE_CONFIG_DIR` other than `~/.claude` used, or more than one account?
 6. Do other users of this machine run the tool too? Then each user needs a different port range.
 7. Which IDs and work directories? The directories must exist. Each one is marked as trusted for Claude Code (section 8).
@@ -141,7 +141,7 @@ A start waits up to 60 seconds for the Claude Code input prompt, then types `/re
 ## 8. What the tool does without asking
 
 - On every start it marks the work directory as trusted in Claude Code's `.claude.json`, so that the trust dialog does not block the start. There is no setting to turn this off. Only register directories the user trusts.
-- It types into the session: the `claude` command, `/rename <id>` (mode `continue`), `/remote-control <id>` (unless `remote_control = 0`), and Enter for the dialogs above.
+- It types into the session: the `claude` command, `/rename <id>` (mode `continue`), `/remote-control <id>` (unless turned off: `remote_control = 0` globally or for the agent, or the account is listed in `remote_control_disabled`), and Enter for the dialogs above.
 - It never kills a program that holds a port, and never touches tmux sessions it did not start.
 
 ## 9. What the tool cannot know

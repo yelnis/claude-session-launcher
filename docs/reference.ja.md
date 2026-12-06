@@ -44,7 +44,9 @@ launch_claude set coder --no-autostart
 launch_claude set coder --mode resume
 ```
 
-オプション: `--dir <path>`、`--port <n>`、`--with-ttyd` / `--without-ttyd`、`--claude-config-dir <path>`、`--mode new|resume|continue`、`--autostart` / `--no-autostart`。
+オプション: `--dir <path>`、`--port <n>`、`--with-ttyd` / `--without-ttyd`、`--claude-config-dir <path>`、`--mode new|resume|continue`、`--autostart` / `--no-autostart`、`--remote-control` / `--no-remote-control` / `--default-remote-control`。
+
+`--remote-control` と `--no-remote-control` は、起動後に `/remote-control` を送るかどうかを、このエージェントの設定として保存します。`--default-remote-control` は保存した指定を消し、全体の設定に従う状態に戻します。Remote Control をまったく使えないアカウントがある場合は、その Claude 設定ディレクトリを全体の設定に一度書きます(`remote_control_disabled = ~/.claude-work`)。このディレクトリを使うエージェントは、オプションを付けなくても、`/remote-control` なしで起動します。次のうち、最初に値があるもので決まります: 環境変数 `REMOTE_CONTROL`、エージェント自身の設定、`remote_control_disabled`、全体の `remote_control`。
 
 ## start
 
