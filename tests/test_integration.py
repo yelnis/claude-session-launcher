@@ -96,8 +96,9 @@ def test_open_list_stop(sandbox):
     assert result.returncode == 0, result.stderr
     assert "ready" in result.stdout
     assert sandbox.sessions() == ["alpha"]
-    assert sandbox.wait(lambda: "INPUT: /remote-control alpha" in sandbox.log())
+    assert sandbox.wait(lambda: "--remote-control alpha" in sandbox.log())
     assert "--session-id" in sandbox.log() and "--name alpha" in sandbox.log()
+    assert "INPUT:" not in sandbox.log()
 
     listing = sandbox.run("list").stdout
     assert any(line.split()[:4] == ["alpha", "running", "tmux", "only"] for line in listing.splitlines())

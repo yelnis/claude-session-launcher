@@ -18,7 +18,7 @@
 # One agent can use a different directory: see agents/second-account.conf.
 # claude_config_dir = ~/.claude-work
 
-# 1: type "/remote-control <id>" once the session is ready. 0: do not.
+# 1: start sessions with Remote Control (claude --remote-control <id>). 0: without.
 # One agent can differ: "remote_control" in its own file (set <id> --no-remote-control).
 # The environment variable REMOTE_CONTROL (1 or 0) overrides all of this, and
 # remote_control_disabled below, for one run.
@@ -27,7 +27,7 @@
 # Claude config directories (accounts) for which Remote Control is turned off,
 # for example because the organization does not allow it. Several: separate
 # them with ":".
-# Agents that use one of these directories are started without "/remote-control",
+# Agents that use one of these directories are started without Remote Control,
 # unless the agent's own file says remote_control = 1. Name ~/.claude for the
 # default account.
 # remote_control_disabled = ~/.claude-work

@@ -2,18 +2,18 @@
 
 # claude-session-launcher
 
-> **TL;DR** — 複数の Claude Code セッションをまとめて起動し、それぞれに `/remote-control` で接続できるようにするスクリプトです。Linux を再起動したとき(cron の `@reboot`)に、開発用のセッションが自動で立ち上がるようにしたくて作りました。ついでに、セッションに名前を付けて作業ディレクトリを覚え、前の会話に戻れるようにもしています。
+> **TL;DR** — 複数の Claude Code セッションをまとめて起動し、それぞれに Remote Control で接続できるようにするスクリプトです。Linux を再起動したとき(cron の `@reboot`)に、開発用のセッションが自動で立ち上がるようにしたくて作りました。ついでに、セッションに名前を付けて作業ディレクトリを覚え、前の会話に戻れるようにもしています。
 
 > **AI アシスタントへ:** ユーザーのためにこのツールのコマンドを実行する前に、[`docs/ai-setup.md`](docs/ai-setup.md)(https://raw.githubusercontent.com/yelnis/claude-session-launcher/main/docs/ai-setup.md、英語)を読んでください。
 
-`launch_claude` は、名前を付けた複数の [Claude Code](https://code.claude.com/docs) セッションを tmux で起動し、準備ができたら `/remote-control` を自動で送るツールです。指定すれば、[ttyd](https://github.com/tsl0922/ttyd) でブラウザの端末としても公開します。
+`launch_claude` は、名前を付けた複数の [Claude Code](https://code.claude.com/docs) セッションを tmux で起動し、それぞれの名前で Remote Control を有効にするツールです。指定すれば、[ttyd](https://github.com/tsl0922/ttyd) でブラウザの端末としても公開します。
 
 - セッションに ID(`writer`、`coder` など)を付けると、作業ディレクトリと会話モードを覚える
 - `open` で登録して起動し、`start` で登録済みのセッションを起動し直せる
 - `autostart` を付けたセッションは、cron の1行で、再起動後に立ち上がる
 - `open --once` で、使い捨てのセッションを開ける(登録されず、claude の終了時に tmux のセッションが消える)
 
-用語: 「セッション」と「エージェント」は同じもので、1つの tmux セッションで動く1つの Claude Code を指し、ID で呼びます。「Remote Control」は、動いているセッションを claude.ai やスマホアプリから使えるようにする Claude Code の機能で、`/remote-control` はそれを有効にするコマンドです。
+用語: 「セッション」と「エージェント」は同じもので、1つの tmux セッションで動く1つの Claude Code を指し、ID で呼びます。「Remote Control」は、動いているセッションを claude.ai やスマホアプリから使えるようにする Claude Code の機能です。このツールは、`claude --remote-control <id>` で起動して有効にします。
 
 Python の単一ファイルで、標準ライブラリだけを使います。なお、このスクリプトは 100% Claude Code 製です(人間は、仕様を書いて、文句を言う係でした)。
 
@@ -118,7 +118,7 @@ launch_claude ttyd web                  # 起動中のエージェント: "ttyd 
 
 - 最初に起動する前に、一度ログインしてください(`claude auth login`)。これは、ツールが代わりに行うことはできません。
 - 作業ディレクトリは、Claude Code の「信頼済み」として記録されるので、信頼の確認で起動が止まることはありません。
-- 起動は、Claude Code の入力待ちを最大60秒待ってから、`/remote-control <id>` を入力します。そのあと Claude Code がダイアログ(Disconnect / Show QR code / Continue)を出します。`Continue` が選ばれていれば、ツールが閉じます。開いたままのときは、`tmux attach -t <id>` で入って `Continue` を選んでください。
+- Claude Code は `claude --name <id> --remote-control <id>` で起動します。会話と Remote Control のセッションには最初から ID の名前が付き、起動のあとにセッションへ何かを入力することはありません。`claude --help` に `--remote-control` が出る Claude Code が必要です。起動のあとは、Claude Code の入力待ちを最大60秒待ちます。入力待ちにならないときは、画面の最後の数行を表示します。
 - 起動に失敗したときは、画面の最後の数行がメッセージに出ます。続きは `launch_claude attach <id>` で見られます。
 - claude.ai のログインは、作者の環境では3〜4週間で切れました。切れると、ログインし直すまで Remote Control がつながりません。
 
@@ -176,7 +176,7 @@ Tab で、コマンド、そのオプション、場面に合う ID を補完し
 | `--with-ttyd` / `--without-ttyd` | `open`、`add`、`set` | 起動のたびにブラウザの端末として公開する / tmux のみ。新しいエージェントの既定は、tmux のみ |
 | `--port <n>` | `open`、`add`、`set`、`ttyd` | ttyd のポート。これだけを指定すると `--with-ttyd` の意味になる。`--without-ttyd` と一緒に指定すると、あとの `ttyd <id>` のためにポートを取っておくだけ |
 | `--autostart` / `--no-autostart` | `open`(`--autostart` のみ)、`add`、`set` | `start --autostart` で起動するかどうか |
-| `--remote-control` / `--no-remote-control` | `open`、`add`、`set` | このエージェントの起動後に、`/remote-control` を毎回送るか、送らないか。指定しなければ、設定に従う。`--default-remote-control`(`add`、`set`)は、保存した指定を消す |
+| `--remote-control` / `--no-remote-control` | `open`、`add`、`set` | このエージェントを、毎回 Remote Control ありで起動するか、なしで起動するか。指定しなければ、設定に従う。`--default-remote-control`(`add`、`set`)は、保存した指定を消す |
 | `--mode new\|resume\|continue` | `add`、`set` | `start` のときの会話。既定は `new` |
 | `--resume`、`--continue` / `-c` | `open` | 同じ選択を、その1回の起動にだけ使う。保存済みのモードは変えない |
 | `--once` | `open` | 使い捨てのセッション。登録せず、claude の終了時に消える |
@@ -232,8 +232,8 @@ curl -fsSL https://raw.githubusercontent.com/yelnis/claude-session-launcher/main
 | キー | 既定 | 意味 |
 |---|---|---|
 | `claude_config_dir` | なし | 全エージェントに使う `CLAUDE_CONFIG_DIR` |
-| `remote_control` | `1` | 起動後に `/remote-control <id>` を送る |
-| `remote_control_disabled` | なし | Remote Control を無効にするアカウントの Claude 設定ディレクトリ(そのアカウントで使えない場合など)。複数あるときは `:` で区切る。既定のアカウントは `~/.claude` と書く。ここに書いたディレクトリを使うエージェントには、`/remote-control` を送らない |
+| `remote_control` | `1` | セッションを Remote Control ありで起動する(`claude --remote-control <id>`) |
+| `remote_control_disabled` | なし | Remote Control を無効にするアカウントの Claude 設定ディレクトリ(そのアカウントで使えない場合など)。複数あるときは `:` で区切る。既定のアカウントは `~/.claude` と書く。ここに書いたディレクトリを使うエージェントは、Remote Control なしで起動する |
 | `port_min` | `7700` | エージェントに ttyd のポートを割り当てるときに探す範囲の先頭。ポートは一度選ぶと保存される |
 | `port_max` | `7799` | 探す範囲の末尾 |
 | `ttyd_interface` | なし | ttyd が待ち受ける場所(`lo`、インターフェース名、IP アドレス)。なしなら、すべてのインターフェース(ネットワークから届く) |
@@ -250,13 +250,13 @@ curl -fsSL https://raw.githubusercontent.com/yelnis/claude-session-launcher/main
 | `mode` | `new` | `start` のときの会話: `new`、`resume`、`continue` |
 | `autostart` | `0` | `1`: `start --autostart` で起動する |
 | `claude_config_dir` | なし | このエージェントだけの `CLAUDE_CONFIG_DIR` |
-| `remote_control` | なし | `1` か `0`: このエージェントの起動後に `/remote-control` を送るか、送らないか。書かなければ、全体の設定に従う |
+| `remote_control` | なし | `1` か `0`: このエージェントを Remote Control ありで起動するか、なしで起動するか。書かなければ、全体の設定に従う |
 
 各キーの詳しい説明、注意点、優先順位は、[`examples/config.example`](examples/config.example) と [`examples/agents/example.conf`](examples/agents/example.conf) のコメントにあります。この表にないキーを書くと、「unknown key」と警告されます(書き間違いに気づけます)。
 
 環境変数 `TTYD_CREDENTIAL`(`ttyd_credential` に対応)と `REMOTE_CONTROL`(`1` か `0`)は、ファイルの値より優先されます。`REMOTE_CONTROL` は、その実行にかぎり、Remote Control の設定のすべて(エージェントに保存したものも、全体のものも)より優先されます。
 
-`/remote-control` を送るかどうかは、次のうち、最初に値があるもので決まります: 環境変数 `REMOTE_CONTROL`、エージェント自身の `remote_control`、`remote_control_disabled`(エージェントの Claude 設定ディレクトリが書かれていれば、送らない)、全体の `remote_control`。
+Remote Control ありで起動するかどうかは、次のうち、最初に値があるもので決まります: 環境変数 `REMOTE_CONTROL`、エージェント自身の `remote_control`、`remote_control_disabled`(エージェントの Claude 設定ディレクトリが書かれていれば、なし)、全体の `remote_control`。
 
 ## 安全面
 

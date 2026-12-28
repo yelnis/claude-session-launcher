@@ -47,15 +47,9 @@ DEFAULT_PORT_MAX = 7799
 READY_TIMEOUT = 60       # how long to wait for the Claude Code prompt
 STALL_TIMEOUT = 20       # give up early if the screen has not changed for this long
 POLL_INTERVAL = 1.0
-KEY_DELAY = 0.5          # pause between typing a slash command and pressing Enter
-COMMAND_DELAY = 1.0      # pause between two slash commands
-DIALOG_TIMEOUT = 10      # how long to watch for the Remote Control dialog
-DIALOG_SETTLE = 2        # stop watching once the screen has been still for this long
 TTYD_TIMEOUT = 5         # how long ttyd may take to start listening
 
 READY_RE = re.compile(r"\? for shortcuts|shift\+tab to cycle")
-# The dialog /remote-control opens; "Continue" is its preselected, harmless choice.
-RC_DIALOG_RE = re.compile(r"Remote Control[\s\S]*\u276f\s*Continue")
 TRUST_RE = re.compile(r"trust this folder|trust the files", re.IGNORECASE)
 SHELLS = ("bash", "zsh", "sh", "fish", "dash", "ksh", "tcsh", "csh")
 
@@ -109,7 +103,8 @@ open options:
                      CLAUDE_CONFIG_DIR for this agent, e.g. a second account ('default' removes it)
   --autostart        mark the agent for 'start --autostart'
   --remote-control | --no-remote-control
-                     type /remote-control after every start of this agent, or never
+                     start this agent with Remote Control (claude --remote-control <id>), or
+                     without
                      (default: the settings file decides)
 
 add / set options:
@@ -117,8 +112,8 @@ add / set options:
   --mode new|resume|continue             conversation used by 'start' (default: new)
   --autostart | --no-autostart
   --remote-control | --no-remote-control | --default-remote-control
-                                         /remote-control after start: always, never, or as the
-                                         settings file says (default)
+                                         start with Remote Control: always, never, or as
+                                         the settings file says (default)
 
 Files (all optional; commented samples: https://github.com/yelnis/claude-session-launcher/tree/main/examples):
   settings   ${XDG_CONFIG_HOME:-~/.config}/launch_claude/config
@@ -126,8 +121,8 @@ Files (all optional; commented samples: https://github.com/yelnis/claude-session
   state      ${XDG_STATE_HOME:-~/.local/state}/launch_claude/
 
 Environment:
-  REMOTE_CONTROL=0       do not send /remote-control after start (1: send it); for this run it
-                         wins over every saved setting
+  REMOTE_CONTROL=0       start without Remote Control (1: with it); for this run it wins over
+                         every saved setting
   TTYD_CREDENTIAL=u:p    protect ttyd with basic auth (ttyd -c)
 """
 
@@ -233,8 +228,8 @@ def clean_path(value):
 def agent_settings(settings, agent):
     """The settings one agent runs with.
 
-    Its own claude_config_dir wins over the global one. Whether /remote-control is typed
-    is decided by the first of these that says anything: the environment variable
+    Its own claude_config_dir wins over the global one. Whether Remote Control is
+    turned on is decided by the first of these that says anything: the environment variable
     REMOTE_CONTROL, the agent's own remote_control, remote_control_disabled (the
     accounts it is turned off for), the global remote_control.
     """
@@ -590,13 +585,6 @@ def pane_command(target):
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
-def send_line(target, text):
-    """Type text, then press Enter separately (Claude Code needs the short pause)."""
-    tmux("send-keys", "-t", target, "-l", text)
-    time.sleep(KEY_DELAY)
-    tmux("send-keys", "-t", target, "Enter")
-
-
 def wait_for_ready(target, timeout=None):
     """Wait until Claude Code shows its input prompt.
 
@@ -628,27 +616,6 @@ def wait_for_ready(target, timeout=None):
             return False, "the screen has not changed for %d seconds" % STALL_TIMEOUT, screen
         time.sleep(POLL_INTERVAL)
     return False, "timed out after %d seconds" % timeout, screen
-
-
-def close_remote_control_dialog(target):
-    """/remote-control leaves a dialog open; choose "Continue" so the prompt is usable.
-
-    Only presses Enter when "Continue" is the selected item, never anything else.
-    Returns True if a dialog was closed.
-    """
-    deadline = time.time() + DIALOG_TIMEOUT
-    last_screen, last_change = None, time.time()
-    while time.time() < deadline:
-        screen = capture_pane(target)
-        if RC_DIALOG_RE.search(screen):
-            tmux("send-keys", "-t", target, "Enter")
-            return True
-        if screen != last_screen:
-            last_screen, last_change = screen, time.time()
-        elif time.time() - last_change >= DIALOG_SETTLE:
-            break
-        time.sleep(POLL_INTERVAL / 2)
-    return False
 
 
 def screen_tail(screen, lines=10):
@@ -724,11 +691,14 @@ def build_claude_command(settings, agent_id, mode, session_id):
     if settings["claude_config_dir"]:
         base = "CLAUDE_CONFIG_DIR=%s claude" % shlex.quote(settings["claude_config_dir"])
     name = shlex.quote(agent_id)
+    # --remote-control takes an optional value, so it stays the last option.
+    remote = " --remote-control %s" % name if settings["remote_control"] else ""
+    named = "--name %s%s" % (name, remote)
     if mode == "resume":
-        return "%s --resume %s" % (base, shlex.quote(session_id))
+        return "%s --resume %s%s" % (base, shlex.quote(session_id), remote)
     if mode == "continue":
-        return "%s --continue || %s --name %s" % (base, base, name)
-    return "%s --session-id %s --name %s" % (base, shlex.quote(session_id), name)
+        return "%s --continue %s || %s %s" % (base, named, base, named)
+    return "%s --session-id %s %s" % (base, shlex.quote(session_id), named)
 
 
 def self_command():
@@ -847,19 +817,11 @@ def launch_session(settings, agent_id, directory, port, mode, once=False):
     tmux("send-keys", "-t", pane, "Enter")
 
     ready, reason, screen = wait_for_ready(pane)
-    if ready:
-        if mode == "continue":
-            # Name the continued conversation after the ID.
-            send_line(pane, "/rename " + agent_id)
-            time.sleep(COMMAND_DELAY)
-        if settings["remote_control"]:
-            send_line(pane, "/remote-control " + agent_id)
-            close_remote_control_dialog(pane)
-    elif not session_exists(agent_id):
-        warn("[%s] the session ended right after it was started (%s)." % (agent_id, reason))
-        return False
-    else:
-        warn("[%s] did not reach the input prompt (%s). Skipped /rename and /remote-control.\n"
+    if not ready:
+        if not session_exists(agent_id):
+            warn("[%s] the session ended right after it was started (%s)." % (agent_id, reason))
+            return False
+        warn("[%s] did not reach the input prompt (%s).\n"
              "  Last lines of the screen:\n%s" % (agent_id, reason, screen_tail(screen)))
 
     if port:

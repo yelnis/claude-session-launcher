@@ -4,7 +4,7 @@ English | [日本語](comparison.ja.md) · [Back to README](../README.md)
 
 This is what could be confirmed as of November 2026. Some official features are research previews and may change.
 
-## A. This tool (tmux + ttyd + `/remote-control`)
+## A. This tool (tmux + ttyd + Remote Control)
 
 **Pros**
 - IDs, ports and work directories are fixed, so the same layout comes back after a reboot
@@ -66,7 +66,7 @@ One process waits for connections from claude.ai/code or the mobile app and crea
 
 **Cons**
 - Most assume "new task, new worktree, new session", which fits poorly with existing clones and fixed roles
-- None was found that covers browser access through ttyd, automatic `/remote-control` and unattended start from cron `@reboot` together
+- None was found that covers browser access through ttyd, automatic Remote Control and unattended start from cron `@reboot` together
 - One more external dependency
 
 ## Which one to use

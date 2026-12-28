@@ -134,20 +134,20 @@ None of the tests starts the real Claude Code, and none touches your own setting
 
 | Test | Checks |
 |---|---|
-| `test_new_conversation_uses_session_id_and_name` | New: `claude --session-id <uuid> --name <id>`, the uuid is saved, `/remote-control <id>` is sent |
+| `test_new_conversation_uses_session_id_and_name` | New: `claude --session-id <uuid> --name <id> --remote-control <id>`, the uuid is saved, nothing else is typed |
 | `test_resume_falls_back_to_new_without_transcript` | Resume without a saved conversation file starts a new conversation and says so |
-| `test_resume_uses_uuid_when_transcript_exists` | Resume with a saved conversation file runs `claude --resume <uuid>` |
-| `test_continue_renames_and_respects_remote_control_off` | Continue runs `claude --continue`, sends `/rename <id>`, and sends no `/remote-control` when it is turned off |
+| `test_resume_uses_uuid_when_transcript_exists` | Resume with a saved conversation file runs `claude --resume <uuid> --remote-control <id>` |
+| `test_continue_names_the_conversation_and_respects_remote_control_off` | Continue runs `claude --continue --name <id>`, with a new named conversation as the fallback, and without `--remote-control` when it is turned off |
+| `test_continue_with_remote_control` | Continue and its fallback both get `--remote-control <id>` as the last option |
 | `test_remote_control_per_agent` | `--remote-control` / `--no-remote-control` are saved for the agent and win over the global `remote_control`, in both directions; an agent without a choice follows the global value and has no key in its file |
 | `test_remote_control_set_and_back_to_default` | `set --no-remote-control` saves the choice, `--default-remote-control` removes it again; the two options cannot be combined |
-| `test_remote_control_disabled_for_an_account` | Agents whose config directory is listed in `remote_control_disabled` get no `/remote-control`; other accounts do; the agent's own `--remote-control` still wins |
+| `test_remote_control_disabled_for_an_account` | Agents whose config directory is listed in `remote_control_disabled` are started without `--remote-control`; other accounts get it; the agent's own `--remote-control` still wins |
 | `test_remote_control_disabled_for_the_default_account` | `~/.claude` in the list covers agents without a config directory; `REMOTE_CONTROL=1` in the environment wins for that run |
 | `test_remote_control_options_of_open` | `open --no-remote-control` saves the choice; with `--once` it applies to that session; `REMOTE_CONTROL=0` wins over `--remote-control`; `--default-remote-control` is not an option of `open` |
 | `test_claude_config_dir_is_quoted_and_once_cleans_up` | A config directory with a space is quoted; a throwaway session's command ends with its own cleanup |
 | `test_ttyd_is_started_with_credential` | The password is passed to `ttyd -c` |
 | `test_pretrust_writes_claude_json` | The work directory is marked as trusted in `.claude.json`; what is already there, and the file's permissions, are kept |
 | `test_missing_tmux_is_reported` | A missing `tmux` or `ttyd` gives a clear error (for ttyd, saying it is only needed for the browser terminal), with a hint at cron's short `PATH` |
-| `test_remote_control_dialog_is_closed_only_on_continue` | The Remote Control dialog is answered with Enter only while "Continue" is selected |
 | `test_ttyd_that_cannot_bind_is_reported_and_session_keeps_running` | If ttyd does not come up on the port, that is reported, no URL is shown, and the agent keeps running |
 | `test_started_ttyd_records_its_port` | A ttyd that is listening is recorded on the session, so `list` can show it |
 
@@ -234,7 +234,7 @@ Skipped when `tmux` is not installed; the ttyd tests also when `ttyd` is not ins
 
 | Test | Checks |
 |---|---|
-| `test_open_list_stop` | `open` starts a real tmux session, the stub gets the expected arguments and `/remote-control`, `list` shows it, `start` says it already runs, `stop` ends it |
+| `test_open_list_stop` | `open` starts a real tmux session, the stub gets the expected arguments, `--remote-control` included, and no typed input, `list` shows it, `start` says it already runs, `stop` ends it |
 | `test_stop_keeps_the_session_it_is_run_in` | With the environment tmux gives to a process inside a session: `stop <own id>` fails and stops nothing, `stop --all` keeps that session, `stop --all --stop-own-session` stops it |
 | `test_once_is_listed_stopped_and_cleans_up_after_exit` | A throwaway session is listed and leaves no registration; it disappears by itself when claude exits; `stop` alone refuses, `stop --all` also finds one and leaves a tmux session of the user alone |
 | `test_claude_exiting_immediately_is_detected_quickly` | When claude exits at once, the tool gives up in seconds and shows the last screen lines |
@@ -260,6 +260,6 @@ Skipped when `tmux` is not installed; the ttyd tests also when `ttyd` is not ins
 
 ## Not covered
 
-- The real Claude Code: its start-up screen, the trust dialog, `/remote-control` and `/rename`. These were checked by hand.
+- The real Claude Code: its start-up screen, the trust dialog, `--name` and `--remote-control`. These were checked by hand.
 - A browser connecting to ttyd.
 - Systems other than the one the tests run on.

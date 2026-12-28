@@ -4,7 +4,7 @@
 
 Read this whole file before you run anything. It is self-contained: you do not need the other documents to set the tool up. It lists the points where guessing from the README, or from how Claude Code itself behaves, gives the wrong result.
 
-Words: an **agent** and a **session** are the same thing here: one Claude Code process in one tmux session, known by an **ID**. The ID is at once the name of the tmux session, of the Claude Code conversation (`--name <id>` or `/rename <id>`, typed by the tool) and of the Remote Control session; other Claude Code sessions send messages to that name. The tool prevents duplicate IDs on one machine only: ask whether the user has sessions on other machines, and choose IDs that do not repeat there. **Registered** means a file `~/.config/launch_claude/agents/<id>.conf` exists. **Remote Control** is the Claude Code feature that makes a running session usable from claude.ai or the mobile app; it needs a claude.ai login (`claude auth login`), not an API key. **ttyd** is a separate program that shows the tmux session as a terminal in a web browser.
+Words: an **agent** and a **session** are the same thing here: one Claude Code process in one tmux session, known by an **ID**. The ID is at once the name of the tmux session, of the Claude Code conversation (`--name <id>`, given by the tool) and of the Remote Control session; other Claude Code sessions send messages to that name. The tool prevents duplicate IDs on one machine only: ask whether the user has sessions on other machines, and choose IDs that do not repeat there. **Registered** means a file `~/.config/launch_claude/agents/<id>.conf` exists. **Remote Control** is the Claude Code feature that makes a running session usable from claude.ai or the mobile app; it needs a claude.ai login (`claude auth login`), not an API key. **ttyd** is a separate program that shows the tmux session as a terminal in a web browser.
 
 ## 1. You may be running inside one of these sessions
 
@@ -30,7 +30,7 @@ launch_claude list --running                # what is running
 | `open` or `add`, no `--mode` | Saved mode is `new`: after a reboot the agent comes back with an **empty** conversation |
 | `open` or `add`, no `--autostart` | The agent is **not** started after a reboot |
 | `open --once` | Nothing is registered |
-| No global settings | `/remote-control <id>` is typed into every session after start. It fails, harmlessly but visibly on the screen, for an account that cannot use Remote Control |
+| No global settings | Every session is started with `--remote-control <id>`. What Claude Code does with that option for an account that cannot use Remote Control has not been checked: turn it off for such an account |
 
 When a ttyd is started without a password on an interface other than loopback, `open`, `start` and `ttyd <id>` print a warning, once per run. Pass it on to the user; do not silence it with `ttyd_warning = 0` unless the user says the port is protected another way.
 
@@ -42,7 +42,7 @@ When a ttyd is started without a password on an interface other than loopback, `
 | `open --resume`, `open --continue` / `-c` | The same choice for this one start only. They do not change the saved mode |
 | `new` | `claude --session-id <uuid> --name <id>`. The uuid is remembered for `resume` |
 | `resume` | The conversation this tool last started in `new` mode for this ID. **No picker, no lookup by name.** If its transcript is gone, a new conversation is started and this is reported |
-| `continue` | `claude --continue`: the latest conversation in the work directory, whoever started it, then `/rename <id>`. Two agents in the same directory would get the same conversation, so use it for one agent per directory |
+| `continue` | `claude --continue`: the latest conversation in the work directory, whoever started it, named `<id>` with `--name`. Two agents in the same directory would get the same conversation, so use it for one agent per directory |
 | `ttyd <id>` (command) | Opens a browser terminal for an agent that is **running**, until `ttyd <id> --off` or `stop`. Saved settings do not change |
 | `ttyd = 0/1` (setting), `--with-ttyd` / `--without-ttyd` | Whether `start` and `open` serve the agent with ttyd every time |
 | `stop <id>` | Stops tmux and ttyd. The registration, the port and the conversation stay |
@@ -130,12 +130,11 @@ This goes into the user's own crontab (`crontab -e`), not `/etc/crontab`.
 
 ## 7. The first start, and when a start does not finish
 
-A start waits up to 60 seconds for the Claude Code input prompt, then types `/remote-control <id>` and prints `ready`.
+Claude Code is started as `claude --name <id> --remote-control <id>` (mode `resume`: without `--name`), which needs a Claude Code whose `claude --help` lists `--remote-control`. Nothing is typed into the session after that. The tool waits up to 60 seconds for the Claude Code input prompt and prints `ready`.
 
 | What you see | Meaning and what to do |
 |---|---|
 | `did not reach the input prompt (...)`, followed by screen lines | Claude Code did not come up. The screen lines say why: usually not logged in, or a dialog. The tmux session may still exist: `tmux attach -t <id>` |
-| A dialog "Disconnect / Show QR code / Continue" stays open | The tool presses Enter only when `Continue` is selected. Otherwise attach and choose `Continue` |
 | A login screen | Run `claude auth login` with the same `CLAUDE_CONFIG_DIR` in a normal terminal, then `stop` and `start` the agent |
 | `OAuth token unavailable` after some weeks | The login expired (about 3-4 weeks in the author's use). Same fix |
 | `no conversation to resume; starting a new one` | Mode `resume` found no saved conversation. Not an error |
@@ -146,7 +145,7 @@ A start waits up to 60 seconds for the Claude Code input prompt, then types `/re
 ## 8. What the tool does without asking
 
 - On every start it marks the work directory as trusted in Claude Code's `.claude.json`, so that the trust dialog does not block the start. There is no setting to turn this off. Only register directories the user trusts.
-- It types into the session: the `claude` command, `/rename <id>` (mode `continue`), `/remote-control <id>` (unless turned off: by the agent's own `remote_control = 0`; or, when the agent has no `remote_control` of its own, by its account being listed in `remote_control_disabled` or by the global `remote_control = 0`. An agent's own `remote_control = 1` wins over both, and the environment variable `REMOTE_CONTROL` wins over everything), and Enter for the dialogs above.
+- It types into the session: the `claude` command, with `--name <id>` and `--remote-control <id>` (the latter unless turned off: by the agent's own `remote_control = 0`; or, when the agent has no `remote_control` of its own, by its account being listed in `remote_control_disabled` or by the global `remote_control = 0`. An agent's own `remote_control = 1` wins over both, and the environment variable `REMOTE_CONTROL` wins over everything), and Enter for the trust dialog if it appears.
 - It never kills a program that holds a port, and never touches tmux sessions it did not start.
 
 ## 9. What the tool cannot know

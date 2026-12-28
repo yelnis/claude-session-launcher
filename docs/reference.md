@@ -28,7 +28,7 @@ launch_claude open --once --with-ttyd tmp  # throwaway session with ttyd and an 
 | `--dir <path>` | Work directory (same as the second positional argument). Default: the current directory |
 | `--claude-config-dir <path>` | `CLAUDE_CONFIG_DIR` for this agent, for example a second account. `default` removes it. See [`examples/agents/second-account.conf`](../examples/agents/second-account.conf) |
 | `--autostart` | Set `autostart=1` |
-| `--remote-control` / `--no-remote-control` | Type `/remote-control` after every start of this agent, or never; the choice is saved. Not given: the settings decide (see [add / set](#add--set)). With `--once` it applies to this session only |
+| `--remote-control` / `--no-remote-control` | Start this agent with Remote Control every time, or never; the choice is saved. Not given: the settings decide (see [add / set](#add--set)). With `--once` it applies to this session only |
 
 - A new ID is registered with the directory and, if ttyd is asked for, the port. The port is saved so that the URL stays the same.
 - When ttyd is started without a password of its own on an interface other than loopback, `open` and `start` show the same warning as the `ttyd` command, once per run (see [ttyd](#ttyd)).
@@ -47,7 +47,7 @@ launch_claude set coder --mode resume
 
 Options: `--dir <path>`, `--port <n>`, `--with-ttyd` / `--without-ttyd`, `--claude-config-dir <path>`, `--mode new|resume|continue`, `--autostart` / `--no-autostart`, `--remote-control` / `--no-remote-control` / `--default-remote-control`.
 
-`--remote-control` and `--no-remote-control` save, for this agent, whether `/remote-control` is typed after a start; `--default-remote-control` removes the saved choice, so that the global settings decide again. For an account that cannot use Remote Control at all, name its Claude config directory once in the global settings instead (`remote_control_disabled = ~/.claude-work`): every agent that uses this directory is then started without `/remote-control`, with no option needed. The first of these that is set decides: the environment variable `REMOTE_CONTROL`, the agent's own setting, `remote_control_disabled` (if it lists the agent's Claude config directory: no; several directories are separated by `:`, and the default account is named `~/.claude`), the global `remote_control`.
+`--remote-control` and `--no-remote-control` save, for this agent, whether it is started with Remote Control; `--default-remote-control` removes the saved choice, so that the global settings decide again. For an account that cannot use Remote Control at all, name its Claude config directory once in the global settings instead (`remote_control_disabled = ~/.claude-work`): every agent that uses this directory is then started without Remote Control, with no option needed. The first of these that is set decides: the environment variable `REMOTE_CONTROL`, the agent's own setting, `remote_control_disabled` (if it lists the agent's Claude config directory: no; several directories are separated by `:`, and the default account is named `~/.claude`), the global `remote_control`.
 
 ## start
 
@@ -110,7 +110,7 @@ Registered agents and running `--once` sessions appear in one table. `--running`
 |---|---|
 | `new` (default) | A new conversation named after the ID (`claude --session-id <uuid> --name <id>`). The UUID is remembered |
 | `resume` | The remembered conversation (`claude --resume <uuid>`), if its transcript still exists. Otherwise a new conversation is started and this is reported |
-| `continue` | The latest conversation in the work directory (`claude --continue`), then `/rename <id>`. A new one if there is none |
+| `continue` | The latest conversation in the work directory (`claude --continue`), named `<id>`. A new one if there is none |
 
 `resume` refers to the conversation this tool last started in `new` mode for that ID. Conversations are never resumed by name.
 
@@ -134,7 +134,7 @@ launch_claude open --autostart myproj   # a new agent
 launch_claude set myproj --autostart    # a registered agent
 ```
 
-After a reboot only the tmux session is started and no port is used. `/remote-control` is still sent, since it does not depend on ttyd. To see the terminal, use `tmux attach -t myproj`, or open a ttyd for a while with `launch_claude ttyd myproj`. A saved port is kept while ttyd is off, so switching back with `--with-ttyd` gives the same URL.
+After a reboot only the tmux session is started and no port is used. Remote Control is still turned on, since it does not depend on ttyd. To see the terminal, use `tmux attach -t myproj`, or open a ttyd for a while with `launch_claude ttyd myproj`. A saved port is kept while ttyd is off, so switching back with `--with-ttyd` gives the same URL.
 
 
 ## Notes
@@ -143,7 +143,7 @@ After a reboot only the tmux session is started and no port is used. `/remote-co
   - Run `claude auth login` again with the same `CLAUDE_CONFIG_DIR`.
   - If a running session does not pick up the new credentials, `stop` and `start` it.
 - If copying from the screen is difficult, use tmux copy mode or `tmux capture-pane -p -J`.
-- After `/remote-control`, Claude Code opens a dialog (Disconnect / Show QR code / Continue). This tool closes it by pressing Enter, only when `Continue` is the selected item. If the dialog is still open, attach with `tmux attach -t <id>` and choose `Continue`.
+- The name and Remote Control are given on the command line (`claude --name <id> --remote-control <id>`); nothing is typed into the session after it has started. A Claude Code without the `--remote-control` option (see `claude --help`) does not start this way: update it, or turn Remote Control off for the agent.
 - A session counts as ready when `? for shortcuts` or `shift+tab to cycle` appears on the screen (up to 60 seconds). If the wait fails, the warning includes the last 10 lines of the screen; check whether these texts still match your Claude Code version.
 - The command is typed into the default shell of tmux and uses `VAR=value command` and `||`, so a POSIX-like shell (bash, zsh, sh, ...) is expected.
 - Started from cron, tmux takes its default shell from cron's `SHELL`, normally `/bin/sh`, and runs it as a login shell: it reads `~/.profile`, not `~/.bashrc`. `claude` must be found on the `PATH` that results: cron's `PATH`, which the shell inherits, plus what `~/.profile` adds. On a system without a `~/.profile` that adds the directory of `claude` (RHEL keeps `PATH` in `~/.bashrc`), put that directory into a `PATH=...` line in the crontab. `tmux` and `ttyd` are started by the tool itself and must be on cron's own `PATH`; if one is missing, the error says so.

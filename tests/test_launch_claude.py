@@ -555,7 +555,6 @@ def launcher(monkeypatch, tmp_path, workdir):
     module.ttyd_binds = True
     monkeypatch.setattr(module, "port_is_free", lambda port: not any(n.startswith("ttyd-") for n in alive))
     monkeypatch.setattr(module, "wait_for_ready", lambda target, timeout=None: (True, "", ""))
-    monkeypatch.setattr(module, "close_remote_control_dialog", lambda target: False)
     monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
     return module
 
@@ -567,7 +566,7 @@ def typed(module):
 def test_new_conversation_uses_session_id_and_name(launcher, workdir):
     assert launcher.main(["open", "--without-ttyd", "aa"]) == 0
     session_id = launcher.load_state("aa")["last_session"]
-    assert typed(launcher) == ["claude --session-id %s --name aa" % session_id, "/remote-control aa"]
+    assert typed(launcher) == ["claude --session-id %s --name aa --remote-control aa" % session_id]
     assert launcher.load_state("aa")["last_started"]
 
 
@@ -589,18 +588,24 @@ def test_resume_uses_uuid_when_transcript_exists(launcher, workdir, tmp_path):
     launcher.main(["add", "aa", "--without-ttyd", "--mode", "resume"])
     launcher.save_state("aa", last_session=session_id)
     assert launcher.main(["start", "aa"]) == 0
-    assert typed(launcher)[0] == "claude --resume " + session_id
+    assert typed(launcher) == ["claude --resume %s --remote-control aa" % session_id]
     assert launcher.load_state("aa")["last_session"] == session_id
 
 
-def test_continue_renames_and_respects_remote_control_off(launcher, workdir, monkeypatch):
+def test_continue_names_the_conversation_and_respects_remote_control_off(launcher, workdir, monkeypatch):
     monkeypatch.setenv("REMOTE_CONTROL", "0")
     assert launcher.main(["open", "--continue", "--without-ttyd", "aa"]) == 0
-    assert typed(launcher) == ["claude --continue || claude --name aa", "/rename aa"]
+    assert typed(launcher) == ["claude --continue --name aa || claude --name aa"]
+
+
+def test_continue_with_remote_control(launcher, workdir):
+    assert launcher.main(["open", "--continue", "--without-ttyd", "aa"]) == 0
+    assert typed(launcher) == ["claude --continue --name aa --remote-control aa"
+                               " || claude --name aa --remote-control aa"]
 
 
 def remote_control_typed(launcher, agent_id):
-    return ("/remote-control " + agent_id) in typed(launcher)
+    return any(command.endswith(" --remote-control " + agent_id) for command in typed(launcher))
 
 
 def restart_clean(launcher, *ids):
@@ -714,24 +719,6 @@ def test_missing_tmux_is_reported(lc, monkeypatch, capsys):
         lc.require("tmux")
     with pytest.raises(lc.Error, match="only needed for sessions served in the browser.*crontab"):
         lc.require("ttyd")
-
-
-def test_remote_control_dialog_is_closed_only_on_continue(lc, monkeypatch):
-    dialog = "  Remote Control\n  This session is available\n    Disconnect this session\n  \u276f Continue\n"
-    other = "  Remote Control\n  \u276f Disconnect this session\n    Continue\n"
-    sent = []
-    monkeypatch.setattr(lc, "tmux", lambda *args: sent.append(args))
-    monkeypatch.setattr(lc.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(lc, "DIALOG_TIMEOUT", 0.2)
-
-    monkeypatch.setattr(lc, "capture_pane", lambda target: dialog)
-    assert lc.close_remote_control_dialog("=a:") is True
-    assert sent == [("send-keys", "-t", "=a:", "Enter")]
-
-    sent.clear()
-    monkeypatch.setattr(lc, "capture_pane", lambda target: other)
-    assert lc.close_remote_control_dialog("=a:") is False
-    assert sent == []
 
 
 def port_option_values(module):

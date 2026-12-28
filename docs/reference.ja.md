@@ -28,7 +28,7 @@ launch_claude open --once --with-ttyd tmp  # ttyd と ID を付けた使い捨�
 | `--dir <path>` | 作業ディレクトリ(2番目の位置引数と同じ)。既定は、カレントディレクトリ |
 | `--claude-config-dir <path>` | このエージェントだけの `CLAUDE_CONFIG_DIR`。別のアカウントを使うときなど。`default` で指定を外す。[`examples/agents/second-account.conf`](../examples/agents/second-account.conf) を参照 |
 | `--autostart` | `autostart=1` にする |
-| `--remote-control` / `--no-remote-control` | このエージェントの起動後に、`/remote-control` を毎回送る / 送らない。指定は保存される。指定しなければ、設定に従う([add / set](#add--set) を参照)。`--once` では、そのセッションだけに効く |
+| `--remote-control` / `--no-remote-control` | このエージェントを、毎回 Remote Control ありで起動する / なしで起動する。指定は保存される。指定しなければ、設定に従う([add / set](#add--set) を参照)。`--once` では、そのセッションだけに効く |
 
 - 新しい ID は、ディレクトリと、ttyd を指定した場合はポートとともに登録されます。URL が変わらないように、ポートを保存します。
 - ループバック以外に向けて、ttyd 自身のパスワードなしで ttyd を起動したときは、`open` と `start` も、`ttyd` コマンドと同じ警告を表示します(1回の実行につき1度。[ttyd](#ttyd) を参照)。
@@ -47,7 +47,7 @@ launch_claude set coder --mode resume
 
 オプション: `--dir <path>`、`--port <n>`、`--with-ttyd` / `--without-ttyd`、`--claude-config-dir <path>`、`--mode new|resume|continue`、`--autostart` / `--no-autostart`、`--remote-control` / `--no-remote-control` / `--default-remote-control`。
 
-`--remote-control` と `--no-remote-control` は、起動後に `/remote-control` を送るかどうかを、このエージェントの設定として保存します。`--default-remote-control` は保存した指定を消し、全体の設定に従う状態に戻します。Remote Control をまったく使えないアカウントがある場合は、その Claude 設定ディレクトリを全体の設定に一度書きます(`remote_control_disabled = ~/.claude-work`)。このディレクトリを使うエージェントは、オプションを付けなくても、`/remote-control` なしで起動します。次のうち、最初に値があるもので決まります: 環境変数 `REMOTE_CONTROL`、エージェント自身の設定、`remote_control_disabled`(エージェントの Claude 設定ディレクトリが書かれていれば、送らない。複数あるときは `:` で区切り、既定のアカウントは `~/.claude` と書く)、全体の `remote_control`。
+`--remote-control` と `--no-remote-control` は、Remote Control ありで起動するかどうかを、このエージェントの設定として保存します。`--default-remote-control` は保存した指定を消し、全体の設定に従う状態に戻します。Remote Control をまったく使えないアカウントがある場合は、その Claude 設定ディレクトリを全体の設定に一度書きます(`remote_control_disabled = ~/.claude-work`)。このディレクトリを使うエージェントは、オプションを付けなくても、Remote Control なしで起動します。次のうち、最初に値があるもので決まります: 環境変数 `REMOTE_CONTROL`、エージェント自身の設定、`remote_control_disabled`(エージェントの Claude 設定ディレクトリが書かれていれば、なし。複数あるときは `:` で区切り、既定のアカウントは `~/.claude` と書く)、全体の `remote_control`。
 
 ## start
 
@@ -110,7 +110,7 @@ once-1   running  tmux only (once)         ~/tmp    -         -     11/17 14:00
 |---|---|
 | `new`(既定) | ID の名前を付けた新しい会話(`claude --session-id <uuid> --name <id>`)。UUID を記録する |
 | `resume` | 記録しておいた会話(`claude --resume <uuid>`)。会話の記録が残っているときだけ。なければ、新しい会話で起動して、その旨を表示する |
-| `continue` | 作業ディレクトリの最新の会話(`claude --continue`)。起動後に `/rename <id>` を送る。会話がなければ、新規 |
+| `continue` | 作業ディレクトリの最新の会話(`claude --continue`)。`<id>` の名前を付ける。会話がなければ、新規 |
 
 `resume` が指すのは、その ID でこのツールが最後に `new` モードで始めた会話です。名前で会話を再開することはありません。
 
@@ -134,7 +134,7 @@ launch_claude open --autostart myproj   # 新しく登録する場合
 launch_claude set myproj --autostart    # 登録済みのものを変える場合
 ```
 
-この場合、再起動時には tmux のセッションだけが立ち上がり、ポートは使いません。`/remote-control` は ttyd と関係なく送られます。端末を直接見るときは、`tmux attach -t myproj` で入るか、`launch_claude ttyd myproj` で一時的に ttyd を開きます。保存済みのポートは、ttyd が無効の間も残るので、`--with-ttyd` で戻すと同じ URL になります。
+この場合、再起動時には tmux のセッションだけが立ち上がり、ポートは使いません。Remote Control は ttyd と関係なく有効になります。端末を直接見るときは、`tmux attach -t myproj` で入るか、`launch_claude ttyd myproj` で一時的に ttyd を開きます。保存済みのポートは、ttyd が無効の間も残るので、`--with-ttyd` で戻すと同じ URL になります。
 
 
 ## 運用メモ
@@ -143,7 +143,7 @@ launch_claude set myproj --autostart    # 登録済みのものを変える場�
   - 同じ `CLAUDE_CONFIG_DIR` で、`claude auth login` をやり直します。
   - 動いているセッションが新しい認証情報を読み直さない場合は、`stop` してから `start` します。
 - 画面のコピーが難しい場合は、tmux のコピーモードや `tmux capture-pane -p -J` を使います。
-- `/remote-control` を送ると、Claude Code が確認のダイアログ(Disconnect / Show QR code / Continue)を開きます。このツールは、`Continue` が選ばれているときだけ Enter を送って閉じます。もしダイアログが残っていたら、`tmux attach -t <id>` で入って、`Continue` を選んでください。
+- 名前と Remote Control は、起動のコマンド(`claude --name <id> --remote-control <id>`)で指定します。起動したあとのセッションには、何も入力しません。`--remote-control` のオプションがない Claude Code(`claude --help` で確認)は、この形では起動しません。Claude Code を更新するか、そのエージェントの Remote Control を無効にしてください。
 - 画面に `? for shortcuts` か `shift+tab to cycle` が出たら、入力待ちになったと判定します(最大60秒)。待ちに失敗したときは、警告に画面の末尾10行が含まれます。この文言が、使っている Claude Code の画面と合っているかを確認してください。
 - 起動コマンドは、tmux の既定のシェルに文字として送ります。`VAR=value command` と `||` を使うので、POSIX 系のシェル(bash、zsh、sh など)を想定しています。
 - cron から起動した場合、tmux は既定のシェルを cron の `SHELL`(ふつう `/bin/sh`)から決め、ログインシェルとして動かします。このシェルは、`~/.bashrc` ではなく `~/.profile` を読みます。`claude` は、その結果の `PATH` で見つかる必要があります(cron の `PATH` をシェルが引き継ぎ、そこに `~/.profile` が足した分が加わります)。`claude` のあるディレクトリを足す `~/.profile` がないシステム(RHEL は `PATH` を `~/.bashrc` に書きます)では、そのディレクトリを crontab の `PATH=...` の行に入れます。`tmux` と `ttyd` はツール自身が起動するので、cron の `PATH` にある必要があります。見つからないときは、エラーにそう表示されます。
