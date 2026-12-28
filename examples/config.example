@@ -32,6 +32,11 @@
 # default account.
 # remote_control_disabled = ~/.claude-work
 
+# Before a start, warn when the Claude Code login of the agent's account expires
+# within this many days, or when the account is logged out ("claude auth status"
+# is asked). 0: no warning. "launch_claude list --login" shows every account.
+# login_warning_days = 7
+
 # --- ttyd ports --------------------------------------------------------------
 
 # Range searched for a free port when an agent is registered without --port.

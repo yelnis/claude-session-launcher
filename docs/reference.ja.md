@@ -105,6 +105,20 @@ once-1   running  tmux only (once)         ~/tmp    -         -     11/17 14:00
 
 登録済みのエージェントと、起動中の `--once` のセッションを、1つの表で表示します。`--running` は起動中のみ、`--autostart` は `autostart=1` のみを表示します。存在しないディレクトリには `(!)` が付きます。
 
+`list --login` は、代わりに Claude Code のアカウントを表示します。登録済みのエージェントが使う Claude 設定ディレクトリごとに、1行になります。
+
+```
+ACCOUNT          LOGIN         EXPIRES                     AGENTS
+~/.claude        ok            2027-02-14 09:30 (41 days)  coder, writer
+~/.claude-work   expires soon  2027-01-07 17:15 (3 days)   review
+~/.claude-old    logged out    -                           archive
+```
+
+- 値は、アカウントごとに1回実行する `claude auth status` から取ります。`LOGIN` は、`ok`、`expires soon`(`login_warning_days` 以内に切れる)、`expired`(切れている)、`logged out`(ログアウトしている)、`unknown` のどれかです。`unknown` は、Claude Code から答えが得られないときです(`PATH` に `claude` がない、このコマンドがない Claude Code など)。`EXPIRES` は、API キーでのログインのように Claude Code が期限を示さないとき、`-` になります。
+- ログアウトしているアカウントか、ログインが切れているアカウントがあれば、終了コードは 1 です。スクリプトから使えます。`--running` と `--autostart` は、調べるエージェントを絞ります。
+- 同じ確認を、起動のたびに行います。`open`、`start`、`restart` は、ログインが `login_warning_days`(既定は 7)以内に切れるとき、またはログアウトしているときに、アカウントごとに1回、警告を出します。セッションは、警告を出したうえで起動します。cron から起動した場合、警告は cron の出力先に出るので、ときどき `list --login` で確かめてください。
+- ログインを使っている間に Claude Code が期限を延ばすかどうかは、確かめていません。ログインし直すには、`claude auth login` を実行します。既定以外のアカウントでは、前に `CLAUDE_CONFIG_DIR=<dir>` を付けます。
+
 ## 会話モード
 
 | モード | 起動するもの |

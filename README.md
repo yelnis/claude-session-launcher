@@ -140,6 +140,8 @@ launch_claude restart <id>...          stop and start registered agents (not the
 launch_claude attach [<id>]            go to the tmux session of a running agent (leave: Ctrl-b d);
                                        no id = the only one running
 launch_claude list [--running|--autostart]
+launch_claude list --login             the Claude Code accounts of the agents: logged in or not, and
+                                       when each login expires
 launch_claude ttyd <id> [--port <n>]   open ttyd for a running agent until --off or stop
                                        (saved settings unchanged)
 launch_claude ttyd <id> --off          close it again; the agent keeps running
@@ -234,6 +236,7 @@ Global settings (`config`, section `[launch_claude]`):
 | Key | Default | Meaning |
 |---|---|---|
 | `claude_config_dir` | not set | `CLAUDE_CONFIG_DIR` for all agents |
+| `login_warning_days` | `7` | Before a start, warn when the Claude Code login of the agent's account expires within this many days, or when the account is logged out. `0`: no warning. `list --login` shows the same for every account |
 | `remote_control` | `1` | Start sessions with Remote Control (`claude --remote-control <id>`) |
 | `remote_control_disabled` | not set | Claude config directories (accounts) for which Remote Control is turned off, for example because the account cannot use it. Several: separated by `:`. The default account is named `~/.claude`. Agents that use one of them are started without Remote Control |
 | `port_min` | `7700` | First port tried when an agent gets a ttyd port. The port is chosen once and saved |

@@ -85,6 +85,11 @@ def lc(monkeypatch, tmp_path):
     monkeypatch.setattr(module, "current_session", lambda: "")
     monkeypatch.setattr(module, "port_is_free", lambda port: True)
     monkeypatch.setattr(module, "host_ip", lambda: "192.0.2.10")
+    # The real 'claude auth status' is never asked; a test sets module.logins[<account dir>].
+    module.logins = {}
+    module.real_read_login_status = module.read_login_status
+    monkeypatch.setattr(module, "read_login_status",
+                        lambda settings: module.logins.get(str(module.claude_data_dir(settings))))
     return module
 
 

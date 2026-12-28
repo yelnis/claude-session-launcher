@@ -139,6 +139,8 @@ launch_claude restart <id>...          登録済みの ID を止めて、起動�
 launch_claude attach [<id>]            起動中のエージェントの tmux セッションに入る(離れるには Ctrl-b d)
                                        ID なしは、起動中が1つだけのとき
 launch_claude list [--running|--autostart]
+launch_claude list --login             エージェントが使う Claude Code のアカウントごとに、ログインの状態と
+                                       期限を表示
 launch_claude ttyd <id> [--port <n>]   起動中のエージェントに ttyd を開く。--off か stop まで
                                        (保存済みの設定は変えない)
 launch_claude ttyd <id> --off          閉じる。エージェントは動いたまま
@@ -233,6 +235,7 @@ curl -fsSL https://raw.githubusercontent.com/yelnis/claude-session-launcher/main
 | キー | 既定 | 意味 |
 |---|---|---|
 | `claude_config_dir` | なし | 全エージェントに使う `CLAUDE_CONFIG_DIR` |
+| `login_warning_days` | `7` | 起動の前に、エージェントのアカウントの Claude Code のログインがこの日数以内に切れるとき、またはログアウトしているときに、警告する。`0` なら警告しない。`list --login` は、同じ内容をすべてのアカウントについて表示する |
 | `remote_control` | `1` | セッションを Remote Control ありで起動する(`claude --remote-control <id>`) |
 | `remote_control_disabled` | なし | Remote Control を無効にするアカウントの Claude 設定ディレクトリ(そのアカウントで使えない場合など)。複数あるときは `:` で区切る。既定のアカウントは `~/.claude` と書く。ここに書いたディレクトリを使うエージェントは、Remote Control なしで起動する |
 | `port_min` | `7700` | エージェントに ttyd のポートを割り当てるときに探す範囲の先頭。ポートは一度選ぶと保存される |

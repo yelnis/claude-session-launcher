@@ -36,7 +36,7 @@ ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 MODES = ("new", "resume", "continue")
 LOOPBACK = ("lo", "lo0", "127.0.0.1", "::1")
 # Keys understood in the settings files; anything else is reported as a likely typo.
-CONFIG_KEYS = ("claude_config_dir", "port_min", "port_max", "remote_control",
+CONFIG_KEYS = ("claude_config_dir", "login_warning_days", "port_min", "port_max", "remote_control",
                "remote_control_disabled", "ttyd_credential", "ttyd_interface", "ttyd_warning")
 AGENT_KEYS = ("dir", "ttyd", "port", "mode", "autostart", "claude_config_dir", "remote_control")
 
@@ -48,6 +48,8 @@ READY_TIMEOUT = 60       # how long to wait for the Claude Code prompt
 STALL_TIMEOUT = 20       # give up early if the screen has not changed for this long
 POLL_INTERVAL = 1.0
 TTYD_TIMEOUT = 5         # how long ttyd may take to start listening
+LOGIN_TIMEOUT = 10       # how long 'claude auth status' may take
+LOGIN_WARNING_DAYS = 7   # warn when a login expires within this many days (0: never)
 
 READY_RE = re.compile(r"\? for shortcuts|shift\+tab to cycle")
 TRUST_RE = re.compile(r"trust this folder|trust the files", re.IGNORECASE)
@@ -75,6 +77,8 @@ Usage:
   launch_claude attach [<id>]            go to the tmux session of a running agent (leave: Ctrl-b d);
                                          no id = the only one running
   launch_claude list [--running|--autostart]
+  launch_claude list --login             the Claude Code accounts of the agents: logged in or not,
+                                         and when each login expires
   launch_claude ttyd <id> [--port <n>]   open ttyd for a running agent until --off or stop
                                          (saved settings unchanged)
   launch_claude ttyd <id> --off          close it again; the agent keeps running
@@ -274,6 +278,8 @@ def load_settings():
     warn_unknown_keys(path, raw, CONFIG_KEYS)
     settings = {
         "claude_config_dir": None,
+        "login_warning_days": as_int(raw.get("login_warning_days"), LOGIN_WARNING_DAYS,
+                                     "login_warning_days"),
         "port_min": as_int(raw.get("port_min"), DEFAULT_PORT_MIN, "port_min"),
         "port_max": as_int(raw.get("port_max"), DEFAULT_PORT_MAX, "port_max"),
         "remote_control": as_bool(raw.get("remote_control"), True),
@@ -688,6 +694,87 @@ def pretrust_dir(settings, directory):
         return False
 
 
+def read_login_status(settings):
+    """Ask Claude Code about the login of this account: (logged_in, expires) or None.
+
+    None means it cannot be told (no claude on PATH, an older Claude Code, ...); that is
+    never an error. expires is an aware datetime, or None if Claude Code names none.
+    """
+    env = dict(os.environ)
+    if settings["claude_config_dir"]:
+        env["CLAUDE_CONFIG_DIR"] = settings["claude_config_dir"]
+    try:
+        result = subprocess.run(["claude", "auth", "status", "--json"], env=env,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, universal_newlines=True,
+                                timeout=LOGIN_TIMEOUT)
+        data = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("loggedIn"), bool):
+        return None
+    expires = None
+    if isinstance(data.get("loginExpiresAt"), str):
+        try:
+            expires = datetime.datetime.fromisoformat(data["loginExpiresAt"].replace("Z", "+00:00"))
+            if expires.tzinfo is None:
+                expires = expires.replace(tzinfo=datetime.timezone.utc)
+        except ValueError:
+            pass
+    return data["loggedIn"], expires
+
+
+LOGIN_CACHE = {}     # account directory -> read_login_status(), asked once per run
+LOGIN_WARNED = set()  # accounts already warned about in this run
+
+
+def login_status(settings):
+    account = str(claude_data_dir(settings))
+    if account not in LOGIN_CACHE:
+        LOGIN_CACHE[account] = read_login_status(settings)
+    return LOGIN_CACHE[account]
+
+
+def login_command(settings):
+    prefix = ""
+    if settings["claude_config_dir"]:
+        prefix = "CLAUDE_CONFIG_DIR=%s " % shlex.quote(settings["claude_config_dir"])
+    return prefix + "claude auth login"
+
+
+def days_left(expires):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    return (expires - now).total_seconds() / 86400.0
+
+
+def local_time(moment):
+    return moment.astimezone().strftime("%Y-%m-%d %H:%M")
+
+
+def warn_login(settings):
+    """Before a start: say so if the account is logged out or its login expires soon."""
+    limit = settings["login_warning_days"]
+    account = str(claude_data_dir(settings))
+    if limit <= 0 or account in LOGIN_WARNED:
+        return
+    status = login_status(settings)
+    if status is None:
+        return
+    logged_in, expires = status
+    if not logged_in:
+        text = "Claude Code is not logged in for %s. Log in with: %s"
+        text %= (short_path(account), login_command(settings))
+    elif expires is not None and days_left(expires) <= limit:
+        left = days_left(expires)
+        when = "expired on %s" if left <= 0 else "expires on %s"
+        text = "the Claude Code login for %s %s. Renew it with: %s"
+        text %= (short_path(account), when % local_time(expires), login_command(settings))
+    else:
+        return
+    LOGIN_WARNED.add(account)
+    warn(text)
+
+
 def build_claude_command(settings, agent_id, mode, session_id):
     """The shell command typed into the tmux session."""
     base = "claude"
@@ -788,6 +875,7 @@ def launch_session(settings, agent_id, directory, port, mode, once=False):
     if mode == "new":
         session_id = str(uuid.uuid4())
 
+    warn_login(settings)
     info("Starting [%s] %s..." % (agent_id, "on port %d" % port if port else "(tmux only, no ttyd)"))
     if not pretrust_dir(settings, directory):
         warn("[%s] could not pre-trust %s; the trust dialog will be answered instead."
@@ -1396,12 +1484,61 @@ def short_time(iso):
         return "-"
 
 
+def list_logins(args, sessions):
+    """list --login: one row for each Claude Code account that the agents use."""
+    settings = load_settings()
+    accounts = {}  # account directory -> (settings of one agent that uses it, [ids])
+    for agent_id in registered_ids():
+        try:
+            agent = load_agent(agent_id)
+        except Error as e:
+            warn(str(e))
+            continue
+        if agent is None:
+            continue
+        running = agent_id in sessions or session_exists(agent_id)
+        if (args.running and not running) or (args.autostart and not agent["autostart"]):
+            continue
+        own = agent_settings(settings, agent)
+        accounts.setdefault(str(claude_data_dir(own)), (own, []))[1].append(agent_id)
+    if not accounts:
+        info("No agents." if not (args.running or args.autostart) else "No matching agents.")
+        return 0
+    rows, status = [], 0
+    for account in sorted(accounts):
+        own, ids = accounts[account]
+        login = login_status(own)
+        state, expires = "unknown", "-"
+        if login is not None and not login[0]:
+            state, status = "logged out", 1
+        elif login is not None:
+            state = "ok"
+            if login[1] is not None:
+                left = days_left(login[1])
+                expires = "%s (%s)" % (local_time(login[1]),
+                                       "past" if left <= 0 else "%d days" % left if left >= 1
+                                       else "%d hours" % (left * 24))
+                if left <= 0:
+                    state, status = "expired", 1
+                elif left <= settings["login_warning_days"]:
+                    state = "expires soon"
+        rows.append((short_path(account), state, expires, ", ".join(ids)))
+    header = ("ACCOUNT", "LOGIN", "EXPIRES", "AGENTS")
+    widths = [max(len(row[i]) for row in [header] + rows) for i in range(len(header))]
+    for row in [header] + rows:
+        info("  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row)).rstrip())
+    return status
+
+
 def cmd_list(argv):
     parser = make_parser("list")
     parser.add_argument("--running", action="store_true")
     parser.add_argument("--autostart", action="store_true")
+    parser.add_argument("--login", action="store_true")
     args = parser.parse_args(argv)
     sessions = managed_sessions()
+    if args.login:
+        return list_logins(args, sessions)
     host = None
     rows, missing = [], False
     settings = load_settings()
@@ -1478,7 +1615,7 @@ COMPLETION = {
     "stop": (("--all", "--stop-own-session"), "running"),
     "restart": ((), "running"),
     "attach": ((), "running"),
-    "list": (("--running", "--autostart"), None),
+    "list": (("--running", "--autostart", "--login"), None),
     "ttyd": (("--port", "--off"), "running"),
     "add": (ADD_SET_OPTIONS, None),
     "set": (ADD_SET_OPTIONS, "registered"),

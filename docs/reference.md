@@ -105,6 +105,20 @@ once-1   running  tmux only (once)         ~/tmp    -         -     11/17 14:00
 
 Registered agents and running `--once` sessions appear in one table. `--running` shows only running sessions, `--autostart` only agents with `autostart=1`. A directory that no longer exists is marked `(!)`.
 
+`list --login` shows the Claude Code accounts instead, one row for each Claude config directory that a registered agent uses:
+
+```
+ACCOUNT          LOGIN         EXPIRES                     AGENTS
+~/.claude        ok            2027-02-14 09:30 (41 days)  coder, writer
+~/.claude-work   expires soon  2027-01-07 17:15 (3 days)   review
+~/.claude-old    logged out    -                           archive
+```
+
+- The values come from `claude auth status`, run once for each account. `LOGIN` is `ok`, `expires soon` (within `login_warning_days`), `expired`, `logged out`, or `unknown` when Claude Code gives no answer (no `claude` on `PATH`, or a Claude Code without that command). `EXPIRES` is `-` when Claude Code names no time, as for a login with an API key.
+- The exit status is 1 when an account is logged out or its login has expired, so the command can be used in a script. `--running` and `--autostart` narrow the agents that are looked at.
+- The same check runs before every start: `open`, `start` and `restart` print a warning, once for each account, when the login expires within `login_warning_days` (default 7) or the account is logged out. The session is started all the same. Under cron the warning goes wherever cron sends output, so look at `list --login` from time to time.
+- Whether Claude Code moves the expiry time forward while a login is in use has not been checked. To renew a login, run `claude auth login`, with `CLAUDE_CONFIG_DIR=<dir>` in front for an account other than the default one.
+
 ## Conversation modes
 
 | Mode | What is started |

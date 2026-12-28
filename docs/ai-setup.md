@@ -151,7 +151,7 @@ Claude Code is started as `claude --name <id> --remote-control <id>` (mode `resu
 ## 9. What the tool cannot know
 
 - Whether a reverse proxy, VPN or firewall protects a ttyd port. It only knows whether it passed a password to ttyd. Do not tell the user a terminal is protected because no warning appeared.
-- Whether Claude Code is logged in, before a start is tried.
+- Whether a login will last. Before a start it asks `claude auth status` and warns when the account is logged out or the login expires within `login_warning_days` (default 7); `launch_claude list --login` shows this for every account. It cannot tell when `claude` is not on its `PATH` (under cron, often), and whether Claude Code extends a login that is in use has not been checked.
 - Ports of other users on the same machine. Collisions are avoided only by giving each user another `port_min`-`port_max` range.
 - Tested systems: Ubuntu 24.04 LTS, Ubuntu 26.04 LTS on WSL, RHEL 9.7. Others, including macOS, are untested. The nginx example in `examples/config.reverse-proxy` is an untested idea.
 

@@ -1,4 +1,5 @@
 """Unit tests. tmux is faked (see conftest.py); nothing is started."""
+import datetime
 import json
 import os
 import subprocess
@@ -506,6 +507,46 @@ def test_list_filters(lc, workdir, capsys):
 def test_list_empty(lc, capsys):
     assert lc.main(["list"]) == 0
     assert "No agents." in capsys.readouterr().out
+    assert lc.main(["list", "--login"]) == 0
+    assert "No agents." in capsys.readouterr().out
+
+
+def soon(**delta):
+    return datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(**delta)
+
+
+def test_list_login_shows_one_row_for_each_account(lc, workdir, tmp_path, capsys):
+    work, old, out = (str(tmp_path / name) for name in ("work", "old", "out"))
+    lc.main(["add", "aa"])
+    lc.main(["add", "b"])
+    lc.main(["add", "c", "--claude-config-dir", work])
+    lc.main(["add", "d", "--claude-config-dir", old])
+    lc.main(["add", "e", "--claude-config-dir", out])
+    lc.logins[work] = (True, soon(days=3, hours=1))
+    lc.logins[old] = (True, soon(days=40))
+    capsys.readouterr()
+
+    assert lc.main(["list", "--login"]) == 0
+    lines = [line.split("  ") for line in capsys.readouterr().out.splitlines()]
+    table = {cells[0]: [cell.strip() for cell in cells[1:] if cell.strip()] for cells in lines}
+    assert table["~/.claude"] == ["unknown", "-", "aa, b"]
+    assert table[work][0] == "expires soon" and table[work][1].endswith("(3 days)") and table[work][2] == "c"
+    assert table[old][0] == "ok" and table[old][1].endswith("(39 days)")
+    assert table[out] == ["unknown", "-", "e"]
+
+    lc.LOGIN_CACHE.clear()
+    lc.logins[out] = (False, None)
+    lc.logins[work] = (True, soon(hours=-2))
+    lc.logins[old] = (True, None)  # logged in, no expiry named (an API key, for example)
+    assert lc.main(["list", "--login"]) == 1  # an account needs a login
+    out_text = capsys.readouterr().out
+    assert "logged out" in out_text and "expired" in out_text and "(past)" in out_text
+    assert any(line.split()[:3] == [old, "ok", "-"] for line in out_text.splitlines())
+
+    lc.main(["start", "c"])
+    capsys.readouterr()
+    lc.main(["list", "--login", "--running"])
+    assert [line.split()[0] for line in capsys.readouterr().out.splitlines()] == ["ACCOUNT", work]
 
 
 # ---- config files -------------------------------------------------------
@@ -519,8 +560,8 @@ def test_ini_round_trip_keeps_percent_signs(lc, tmp_path):
 
 def test_settings_defaults_without_files(lc):
     settings = lc.load_settings()
-    assert settings == {"claude_config_dir": None, "port_min": 7700, "port_max": 7799,
-                        "remote_control": True, "remote_control_env": None,
+    assert settings == {"claude_config_dir": None, "login_warning_days": 7, "port_min": 7700,
+                        "port_max": 7799, "remote_control": True, "remote_control_env": None,
                         "remote_control_disabled": [], "ttyd_credential": None,
                         "ttyd_interface": None, "ttyd_warning": True}
 
@@ -1181,3 +1222,89 @@ def test_short_names_run_their_commands(lc, workdir, attached, capsys):
     for name, command in lc.ALIASES.items():
         assert command in lc.COMMANDS and name in lc.RESERVED
         assert "%s = %s" % (name, command) in lc.USAGE
+
+
+# ---- login --------------------------------------------------------------
+
+def account_settings(lc, directory=None, days=None):
+    settings = lc.load_settings()
+    settings["claude_config_dir"] = directory
+    if days is not None:
+        settings["login_warning_days"] = days
+    return settings
+
+
+def test_login_warning_before_a_start(lc, tmp_path, capsys):
+    work = str(tmp_path / "work")
+    settings = account_settings(lc, work)
+    lc.warn_login(settings)  # nothing known about the account: silent
+    assert capsys.readouterr().err == ""
+
+    lc.LOGIN_CACHE.clear()
+    lc.logins[work] = (True, soon(days=30))
+    lc.warn_login(settings)
+    assert capsys.readouterr().err == ""
+
+    lc.LOGIN_CACHE.clear()
+    lc.logins[work] = (True, soon(days=2))
+    lc.warn_login(account_settings(lc, work, days=0))  # 0 turns the warning off
+    assert capsys.readouterr().err == ""
+    lc.warn_login(settings)
+    err = capsys.readouterr().err
+    assert "the Claude Code login for %s expires on " % work in err
+    assert "Renew it with: CLAUDE_CONFIG_DIR=%s claude auth login" % work in err
+    lc.warn_login(settings)  # once for each account in one run
+    assert capsys.readouterr().err == ""
+
+
+def test_login_warning_when_logged_out_or_expired(lc, tmp_path, capsys):
+    lc.logins[str(lc.claude_data_dir(account_settings(lc)))] = (False, None)
+    lc.warn_login(account_settings(lc))
+    assert "Claude Code is not logged in for ~/.claude. Log in with: claude auth login" \
+        in capsys.readouterr().err
+    work = str(tmp_path / "work")
+    lc.logins[work] = (True, soon(hours=-1))
+    lc.warn_login(account_settings(lc, work))
+    assert " expired on " in capsys.readouterr().err
+
+
+def test_login_warning_days_comes_from_the_settings(lc):
+    assert lc.load_settings()["login_warning_days"] == 7
+    lc.config_dir().mkdir(parents=True, exist_ok=True)
+    (lc.config_dir() / "config").write_text("[launch_claude]\nlogin_warning_days = 2\n")
+    assert lc.load_settings()["login_warning_days"] == 2
+
+
+@pytest.mark.parametrize("stdout, expected", [
+    ('{"loggedIn": true, "loginExpiresAt": "2027-01-13T17:10:17.109Z"}',
+     (True, datetime.datetime(2027, 1, 13, 17, 10, 17, 109000, tzinfo=datetime.timezone.utc))),
+    ('{"loggedIn": true, "loginExpiresAt": null}', (True, None)),
+    ('{"loggedIn": true, "loginExpiresAt": "soon"}', (True, None)),
+    ('{"loggedIn": false, "loginExpiresAt": null}', (False, None)),
+    ('{"authMethod": "none"}', None),
+    ("stub claude", None),
+    ("", None),
+])
+def test_login_status_is_read_from_claude_auth_status(lc, monkeypatch, tmp_path, stdout, expected):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs["env"].get("CLAUDE_CONFIG_DIR")))
+        return SimpleNamespace(stdout=stdout, returncode=0 if expected and expected[0] else 1)
+
+    monkeypatch.setattr(lc.subprocess, "run", run)
+    work = str(tmp_path / "work")
+    assert lc.real_read_login_status(account_settings(lc, work)) == expected
+    assert calls == [(["claude", "auth", "status", "--json"], work)]
+
+
+def test_login_status_is_unknown_when_claude_cannot_be_asked(lc, monkeypatch):
+    def missing(command, **kwargs):
+        raise FileNotFoundError(command[0])
+
+    def slow(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, 10)
+
+    for run in (missing, slow):
+        monkeypatch.setattr(lc.subprocess, "run", run)
+        assert lc.real_read_login_status(account_settings(lc)) is None

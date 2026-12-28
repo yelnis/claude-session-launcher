@@ -122,7 +122,8 @@ None of the tests starts the real Claude Code, and none touches your own setting
 |---|---|
 | `test_list_shows_registered_and_once` | Columns for registered, running and throwaway sessions: status, URL or `tmux`, directory (`(!)` if missing), mode, autostart, last start |
 | `test_list_filters` | `--running` and `--autostart` |
-| `test_list_empty` | The message when nothing is registered |
+| `test_list_empty` | The message when nothing is registered, with and without `--login` |
+| `test_list_login_shows_one_row_for_each_account` | `list --login`: one row for each Claude config directory in use, with `ok`, `expires soon`, `expired`, `logged out` or `unknown`, the expiry time and the agents; exit status 1 when an account needs a login; `--running` narrows the agents |
 
 ### Settings files
 
@@ -224,6 +225,16 @@ None of the tests starts the real Claude Code, and none touches your own setting
 | `test_completion_ids_by_state` | `completion ids running`, `stopped` and `registered` print the right IDs, one per line |
 | `test_completion_ids_stay_silent_when_something_is_wrong` | A failure while listing IDs prints nothing, so the shell prompt is not disturbed |
 | `test_completion_for_another_shell_is_an_error` | Only bash is supported; `attach` and `completion` cannot be IDs |
+
+### Login status
+
+| Test | Checks |
+|---|---|
+| `test_login_warning_before_a_start` | No warning when nothing is known or the login lasts longer than `login_warning_days`; a warning with the renewal command when it expires sooner; `0` turns it off; one warning for each account in a run |
+| `test_login_warning_when_logged_out_or_expired` | The warning for a logged-out account names `claude auth login`; a login that is past its time is reported as expired |
+| `test_login_warning_days_comes_from_the_settings` | Default 7; `login_warning_days` in the config file changes it |
+| `test_login_status_is_read_from_claude_auth_status` | `claude auth status --json` is run with the account's `CLAUDE_CONFIG_DIR`; `loggedIn` and `loginExpiresAt` are read; a missing or unreadable time gives no expiry; other output means unknown |
+| `test_login_status_is_unknown_when_claude_cannot_be_asked` | No `claude` on `PATH`, or no answer in time: unknown, not an error |
 
 ### Short names
 
