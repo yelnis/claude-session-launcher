@@ -81,7 +81,7 @@ None of the tests starts the real Claude Code, and none touches your own setting
 | `test_once_cannot_be_combined` | `--once` with `--resume`, `--continue` or `--autostart` is refused |
 | `test_once_refuses_registered_id` | `--once` refuses an id that is registered |
 
-### add, set, forget, stop
+### add, set, forget, stop, restart
 
 | Test | Checks |
 |---|---|
@@ -99,6 +99,9 @@ None of the tests starts the real Claude Code, and none touches your own setting
 | `test_stop_from_a_session_of_another_tool_stops_everything` | Inside a tmux session that this tool did not start, `stop --all` stops everything |
 | `test_stop_leaves_a_tmux_session_that_only_shares_the_name` | A tmux session that has the name of a registered id but was not started by the tool is not stopped, by `--all` or by name; naming it gives a warning |
 | `test_stop_unknown_is_an_error` | `stop` on an unknown id fails |
+| `test_restart_stops_then_starts` | `restart <id>...` stops each running agent (ttyd first) and starts it again with its saved port and mode; an agent that was not running is started; a repeated ID counts once |
+| `test_restart_refuses_the_own_session_and_restarts_nothing` | Naming the session the command runs in is an error, and the other named agents are not restarted either |
+| `test_restart_checks_every_id_before_it_stops_anything` | An unregistered ID, a tmux session of the user with the same name, or no ID at all is an error, and nothing is stopped |
 | `test_forget_removes_registration_and_state` | `forget` removes the registration and the state file |
 | `test_forget_running_agent_asks_to_stop` | `forget` refuses a running agent |
 

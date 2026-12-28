@@ -47,8 +47,8 @@ def test_unknown_id_is_an_error(lc, capsys):
 
 # ---- ids ----------------------------------------------------------------
 
-@pytest.mark.parametrize("word", ["all", "start", "stop", "open", "attach", "add", "set", "forget", "list",
-                                  "completion", "up", "down", "o", "a", "help"])
+@pytest.mark.parametrize("word", ["all", "start", "stop", "restart", "open", "attach", "add", "set",
+                                  "forget", "list", "completion", "up", "down", "o", "a", "help"])
 def test_reserved_words_are_not_ids(lc, word):
     assert not lc.is_valid_id(word)
 
@@ -348,6 +348,42 @@ def test_stop_leaves_a_tmux_session_that_only_shares_the_name(lc, workdir, capsy
 def test_stop_unknown_is_an_error(lc, capsys):
     assert lc.main(["stop", "nobody"]) == 1
     assert "neither registered nor a running session" in capsys.readouterr().err
+
+
+def test_restart_stops_then_starts(lc, workdir, capsys):
+    lc.main(["open", "--with-ttyd", "aa"])
+    lc.main(["add", "b"])
+    lc.fake.launched.clear()
+    assert lc.main(["restart", "aa", "b", "aa"]) == 0  # a repeated ID counts once
+    assert lc.fake.killed == ["ttyd-aa", "aa"]
+    assert [(name, mode) for name, _, _, mode, _ in lc.fake.launched] == [("aa", "new"), ("b", "new")]
+    assert lc.fake.launched[0][2] == lc.load_agent("aa")["port"]  # the saved ttyd port again
+    assert "[b] was not running." in capsys.readouterr().out
+    assert lc.session_exists("aa") and lc.session_exists("b")
+
+
+def test_restart_refuses_the_own_session_and_restarts_nothing(lc, workdir, monkeypatch, capsys):
+    for name in ("aa", "b"):
+        lc.main(["open", name])
+    lc.fake.launched.clear()
+    monkeypatch.setattr(lc, "current_session", lambda: "aa")
+    assert lc.main(["restart", "b", "aa"]) == 1
+    assert "nothing was restarted" in capsys.readouterr().err
+    assert lc.fake.killed == [] and lc.fake.launched == []
+
+
+def test_restart_checks_every_id_before_it_stops_anything(lc, workdir, capsys):
+    lc.main(["open", "aa"])
+    lc.main(["add", "work"])
+    lc.fake.unmanaged.add("work")  # the user's own "tmux new -s work"
+    lc.fake.launched.clear()
+    assert lc.main(["restart", "aa", "nobody"]) == 1
+    assert "not registered" in capsys.readouterr().err
+    assert lc.main(["restart", "aa", "work"]) == 1
+    assert "launch_claude did not start it" in capsys.readouterr().err
+    assert lc.main(["restart"]) == 1
+    assert "name the IDs to restart" in capsys.readouterr().err
+    assert lc.fake.killed == [] and lc.fake.launched == []
 
 
 def test_forget_removes_registration_and_state(lc, workdir):

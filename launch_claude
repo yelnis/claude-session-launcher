@@ -70,6 +70,8 @@ Usage:
   launch_claude stop <id>... | --all     stop agents, keep registrations; --all = everything this tool
                                          started (the session you run it in is kept unless
                                          --stop-own-session)
+  launch_claude restart <id>...          stop and start registered agents (not the session you run
+                                         it in)
   launch_claude attach [<id>]            go to the tmux session of a running agent (leave: Ctrl-b d);
                                          no id = the only one running
   launch_claude list [--running|--autostart]
@@ -86,6 +88,7 @@ Usage:
 
 Short names:  up = start   down = stop   o = open   a = attach
 Pairs:        start/stop (a registered agent), add/forget (the registration).
+              restart = stop, then start.
               open = add if the ID is new, then start with a new conversation.
 
 open options:
@@ -1273,6 +1276,41 @@ def cmd_stop(argv):
     return 0
 
 
+def cmd_restart(argv):
+    parser = make_parser("restart")
+    parser.add_argument("ids", nargs="*")
+    args = parser.parse_args(argv)
+    if not args.ids:
+        raise Error("restart: name the IDs to restart")
+    ids = list(dict.fromkeys(args.ids))
+    sessions = managed_sessions()
+    me = current_session()
+    # Check everything first, so that nothing is stopped if one ID is wrong.
+    for agent_id in ids:
+        if load_agent(agent_id) is None:
+            raise Error("'%s' is not registered; restart needs a registered agent." % agent_id)
+        if agent_id == me:
+            raise Error("[%s] is the session this command runs in; nothing was restarted. "
+                        "Restart it from another terminal." % me)
+        if agent_id not in sessions and session_exists(agent_id):
+            raise Error("[%s] a tmux session of this name exists, but %s did not start it; "
+                        "nothing was restarted." % (agent_id, PROG))
+    settings = load_settings()
+    status = 0
+    for agent_id in ids:
+        try:
+            if agent_id in sessions or session_exists(ttyd_session(agent_id)):
+                stop_session(agent_id)
+            else:
+                info("[%s] was not running." % agent_id)
+            if start_registered(settings, agent_id) != "started":
+                status = 1
+        except Error as e:
+            sys.stderr.write("Error: %s\n" % e)
+            status = 1
+    return status
+
+
 def cmd_attach(argv):
     parser = make_parser("attach")
     parser.add_argument("id", nargs="?")
@@ -1438,6 +1476,7 @@ COMPLETION = {
              "stopped"),
     "start": (("--autostart",), "stopped"),
     "stop": (("--all", "--stop-own-session"), "running"),
+    "restart": ((), "running"),
     "attach": ((), "running"),
     "list": (("--running", "--autostart"), None),
     "ttyd": (("--port", "--off"), "running"),
@@ -1525,9 +1564,9 @@ def cmd_completion(argv):
 
 
 # The one list of commands: main() dispatches on it, and the names cannot be used as IDs.
-COMMANDS = {"start": cmd_start, "stop": cmd_stop, "open": cmd_open, "attach": cmd_attach, "add": cmd_add,
-            "set": cmd_set, "forget": cmd_forget, "list": cmd_list, "ttyd": cmd_ttyd,
-            "completion": cmd_completion}
+COMMANDS = {"start": cmd_start, "stop": cmd_stop, "restart": cmd_restart, "open": cmd_open,
+            "attach": cmd_attach, "add": cmd_add, "set": cmd_set, "forget": cmd_forget, "list": cmd_list,
+            "ttyd": cmd_ttyd, "completion": cmd_completion}
 # Short names. They are reserved words too.
 ALIASES = {"up": "start", "down": "stop", "o": "open", "a": "attach"}
 RESERVED = ("all",) + tuple(COMMANDS) + tuple(ALIASES) + ("help",)

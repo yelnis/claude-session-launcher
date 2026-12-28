@@ -85,11 +85,12 @@ A ttyd is only reported as open when this tool's own ttyd is listening on the po
 
 `completion bash` prints a completion script for bash. Load it from `~/.bashrc` with `eval "$(launch_claude completion bash)"`. Or, if the `bash-completion` package is installed, save it as `~/.local/share/bash-completion/completions/launch_claude` and run that again after every update of the tool (see [Install](../README.md#install)). It completes commands, options, the values of `--mode`, directories after `--dir`, and IDs. For the IDs it calls `launch_claude completion ids running|stopped|registered`, which prints one ID per line. Only bash is supported.
 
-## stop / forget
+## stop / restart / forget
 
 - `stop <id>...` stops tmux and ttyd for those agents. `stop --all` stops everything this tool started, including `--once` sessions. Registrations are kept. `stop` alone stops nothing: it lists what is running and asks for IDs or `--all`. `down` is a short name for `stop`.
 - Only sessions that this tool started are stopped. It marks them with the tmux option `@launch_claude`. Your other tmux sessions are not touched, also not one that happens to have the name of a registered ID: naming it gives a warning.
 - The session that `stop` is run in is not stopped, so that a command typed in a session (by you or by Claude Code) does not end that session by accident. `stop --all` stops the others and says which one it kept; `stop <id>` with the ID of that session is an error and stops nothing. To stop it as well, run the command from another terminal or add `--stop-own-session`. The session is recognised by the `TMUX` and `TMUX_PANE` variables that tmux sets.
+- `restart <id>...` stops each of those agents and starts it again with its saved settings and mode: a `continue` agent returns to its conversation, a `new` agent gets a new one. An agent that was not running is just started. Only registered agents can be restarted, and never the session the command is run in: do that from another terminal. All IDs are checked first, so nothing is stopped when one of them is wrong.
 - `forget <id>` deletes the registration and its state. Stop the agent first.
 
 ## list
