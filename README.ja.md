@@ -70,6 +70,15 @@ curl -fsSL https://raw.githubusercontent.com/yelnis/claude-session-launcher/main
   export PATH="$HOME/.local/bin:$PATH"
   ```
 
+- 任意: bash の Tab 補完。`bash-completion` パッケージが入っていれば(Ubuntu には最初から入っています)、次の2行だけで使えます。`~/.bashrc` は変更しません。
+
+  ```bash
+  mkdir -p ~/.local/share/bash-completion/completions
+  launch_claude completion bash > ~/.local/share/bash-completion/completions/launch_claude
+  ```
+
+  このファイルは、実行した時点の内容です。新しいコマンドやオプションを補完するには、更新のたびに2行目をもう一度実行します。もう1つの方法と、補完される内容は、[bash の補完](#bash-の補完)を見てください。
+
 ## 使い始め
 
 ```bash
@@ -148,13 +157,16 @@ ID は、tmux のセッション、Claude Code の会話、Remote Control のセ
 
 ### bash の補完
 
-`~/.bashrc` に次の行を足します。
+有効にする方法は、2つあります。
 
-```bash
-eval "$(launch_claude completion bash)"
-```
+- `bash-completion` パッケージを使う方法: [インストール](#インストール)に書いたとおり、スクリプトを補完用のディレクトリに保存します。`~/.bashrc` は変更しません。ツールを更新するたびに、保存し直します。
+- bash だけで使う方法: `~/.bashrc` に次の行を足します。補完の内容は、常にインストール済みのバージョンに合います。
 
-Tab で、コマンド、そのオプション、場面に合う ID を補完します。`attach`、`stop`、`ttyd` のあとは起動中のエージェント、`start` と `open` のあとは停止中のもの、`set` と `forget` のあとは登録済みのすべてです。コマンドを短くしたいときは、その行の下に `alias lc=launch_claude` と `complete -F _launch_claude lc` を足します。
+  ```bash
+  eval "$(launch_claude completion bash)"
+  ```
+
+Tab で、コマンド、そのオプション、場面に合う ID を補完します。`attach`、`stop`、`ttyd` のあとは起動中のエージェント、`start` と `open` のあとは停止中のもの、`set` と `forget` のあとは登録済みのすべてです。コマンドを短くしたいときは、`eval` の行の下に `alias lc=launch_claude` と `complete -F _launch_claude lc` を足します(この別名には、2つ目の方法が必要です)。
 
 ### オプション
 
@@ -221,7 +233,7 @@ curl -fsSL https://raw.githubusercontent.com/yelnis/claude-session-launcher/main
 |---|---|---|
 | `claude_config_dir` | なし | 全エージェントに使う `CLAUDE_CONFIG_DIR` |
 | `remote_control` | `1` | 起動後に `/remote-control <id>` を送る |
-| `remote_control_disabled` | なし | Remote Control を無効にするアカウントの Claude 設定ディレクトリ(そのアカウントで使えない場合など)。複数あるときは `:` で区切る。ここに書いたディレクトリを使うエージェントには、`/remote-control` を送らない |
+| `remote_control_disabled` | なし | Remote Control を無効にするアカウントの Claude 設定ディレクトリ(そのアカウントで使えない場合など)。複数あるときは `:` で区切る。既定のアカウントは `~/.claude` と書く。ここに書いたディレクトリを使うエージェントには、`/remote-control` を送らない |
 | `port_min` | `7700` | エージェントに ttyd のポートを割り当てるときに探す範囲の先頭。ポートは一度選ぶと保存される |
 | `port_max` | `7799` | 探す範囲の末尾 |
 | `ttyd_interface` | なし | ttyd が待ち受ける場所(`lo`、インターフェース名、IP アドレス)。なしなら、すべてのインターフェース(ネットワークから届く) |
@@ -242,7 +254,7 @@ curl -fsSL https://raw.githubusercontent.com/yelnis/claude-session-launcher/main
 
 各キーの詳しい説明、注意点、優先順位は、[`examples/config.example`](examples/config.example) と [`examples/agents/example.conf`](examples/agents/example.conf) のコメントにあります。この表にないキーを書くと、「unknown key」と警告されます(書き間違いに気づけます)。
 
-環境変数 `TTYD_CREDENTIAL`(`ttyd_credential` に対応)と `REMOTE_CONTROL`(`remote_control` に対応)は、ファイルの値より優先されます。
+環境変数 `TTYD_CREDENTIAL`(`ttyd_credential` に対応)と `REMOTE_CONTROL`(`1` か `0`)は、ファイルの値より優先されます。`REMOTE_CONTROL` は、その実行にかぎり、Remote Control の設定のすべて(エージェントに保存したものも、全体のものも)より優先されます。
 
 `/remote-control` を送るかどうかは、次のうち、最初に値があるもので決まります: 環境変数 `REMOTE_CONTROL`、エージェント自身の `remote_control`、`remote_control_disabled`(エージェントの Claude 設定ディレクトリが書かれていれば、送らない)、全体の `remote_control`。
 

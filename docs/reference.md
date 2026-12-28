@@ -28,11 +28,12 @@ launch_claude open --once --with-ttyd tmp  # throwaway session with ttyd and an 
 | `--dir <path>` | Work directory (same as the second positional argument). Default: the current directory |
 | `--claude-config-dir <path>` | `CLAUDE_CONFIG_DIR` for this agent, for example a second account. `default` removes it. See [`examples/agents/second-account.conf`](../examples/agents/second-account.conf) |
 | `--autostart` | Set `autostart=1` |
+| `--remote-control` / `--no-remote-control` | Type `/remote-control` after every start of this agent, or never; the choice is saved. Not given: the settings decide (see [add / set](#add--set)). With `--once` it applies to this session only |
 
 - A new ID is registered with the directory and, if ttyd is asked for, the port. The port is saved so that the URL stays the same.
 - When ttyd is started without a password of its own on an interface other than loopback, `open` and `start` show the same warning as the `ttyd` command, once per run (see [ttyd](#ttyd)).
 - `--mode` is not an option of `open`; using it gives an error that names `--resume`, `--continue` and `set <id> --mode`.
-- A registered ID uses its saved settings. If you pass `--dir`, `--port`, `--with-ttyd`/`--without-ttyd`, `--claude-config-dir` or `--autostart`, the new value is saved and reported.
+- A registered ID uses its saved settings. If you pass `--dir`, `--port`, `--with-ttyd`/`--without-ttyd`, `--claude-config-dir`, `--autostart` or `--remote-control`/`--no-remote-control`, the new value is saved and reported.
 - `open` starts a **new conversation** unless you pass `--resume` or `--continue`. These two flags affect this launch only; what `start` does is set with `--mode` (see below).
 - If the agent is already running, `open` reports it and does nothing.
 
@@ -46,7 +47,7 @@ launch_claude set coder --mode resume
 
 Options: `--dir <path>`, `--port <n>`, `--with-ttyd` / `--without-ttyd`, `--claude-config-dir <path>`, `--mode new|resume|continue`, `--autostart` / `--no-autostart`, `--remote-control` / `--no-remote-control` / `--default-remote-control`.
 
-`--remote-control` and `--no-remote-control` save, for this agent, whether `/remote-control` is typed after a start; `--default-remote-control` removes the saved choice, so that the global settings decide again. For an account that cannot use Remote Control at all, name its Claude config directory once in the global settings instead (`remote_control_disabled = ~/.claude-work`): every agent that uses this directory is then started without `/remote-control`, with no option needed. The first of these that is set decides: the environment variable `REMOTE_CONTROL`, the agent's own setting, `remote_control_disabled`, the global `remote_control`.
+`--remote-control` and `--no-remote-control` save, for this agent, whether `/remote-control` is typed after a start; `--default-remote-control` removes the saved choice, so that the global settings decide again. For an account that cannot use Remote Control at all, name its Claude config directory once in the global settings instead (`remote_control_disabled = ~/.claude-work`): every agent that uses this directory is then started without `/remote-control`, with no option needed. The first of these that is set decides: the environment variable `REMOTE_CONTROL`, the agent's own setting, `remote_control_disabled` (if it lists the agent's Claude config directory: no; several directories are separated by `:`, and the default account is named `~/.claude`), the global `remote_control`.
 
 ## start
 
@@ -82,7 +83,7 @@ A ttyd is only reported as open when this tool's own ttyd is listening on the po
 
 ## completion
 
-`completion bash` prints a completion script for bash. Load it from `~/.bashrc` with `eval "$(launch_claude completion bash)"`. It completes commands, options, the values of `--mode`, directories after `--dir`, and IDs. For the IDs it calls `launch_claude completion ids running|stopped|registered`, which prints one ID per line. Only bash is supported.
+`completion bash` prints a completion script for bash. Load it from `~/.bashrc` with `eval "$(launch_claude completion bash)"`. Or, if the `bash-completion` package is installed, save it as `~/.local/share/bash-completion/completions/launch_claude` and run that again after every update of the tool (see [Install](../README.md#install)). It completes commands, options, the values of `--mode`, directories after `--dir`, and IDs. For the IDs it calls `launch_claude completion ids running|stopped|registered`, which prints one ID per line. Only bash is supported.
 
 ## stop / forget
 

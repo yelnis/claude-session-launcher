@@ -20,7 +20,8 @@
 
 # 1: type "/remote-control <id>" once the session is ready. 0: do not.
 # One agent can differ: "remote_control" in its own file (set <id> --no-remote-control).
-# The environment variable REMOTE_CONTROL overrides all of this for one run.
+# The environment variable REMOTE_CONTROL (1 or 0) overrides all of this, and
+# remote_control_disabled below, for one run.
 # remote_control = 1
 
 # Claude config directories (accounts) for which Remote Control is turned off,

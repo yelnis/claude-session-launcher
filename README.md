@@ -70,6 +70,15 @@ curl -fsSL https://raw.githubusercontent.com/yelnis/claude-session-launcher/main
   export PATH="$HOME/.local/bin:$PATH"
   ```
 
+- Optional: Tab completion in bash. If the `bash-completion` package is installed (Ubuntu has it by default), these two lines are enough, and `~/.bashrc` is not changed:
+
+  ```bash
+  mkdir -p ~/.local/share/bash-completion/completions
+  launch_claude completion bash > ~/.local/share/bash-completion/completions/launch_claude
+  ```
+
+  The file is a snapshot: run the second line again after every update, to get new commands and options. For the other way and for what is completed, see [Completion in bash](#completion-in-bash).
+
 ## Quick start
 
 ```bash
@@ -149,13 +158,16 @@ The ID becomes three names: the tmux session, the Claude Code conversation and t
 
 ### Completion in bash
 
-Add this line to `~/.bashrc`:
+There are two ways to turn it on:
 
-```bash
-eval "$(launch_claude completion bash)"
-```
+- With the `bash-completion` package: save the script into your completion directory, as shown under [Install](#install). `~/.bashrc` is not changed. Save it again after every update of the tool.
+- With bash alone: add this line to `~/.bashrc`. It always matches the installed version.
 
-Tab then completes the commands, their options and the IDs that fit: running agents after `attach`, `stop` and `ttyd`, stopped ones after `start` and `open`, all registered ones after `set` and `forget`. For a shorter command, add `alias lc=launch_claude` and `complete -F _launch_claude lc` below that line.
+  ```bash
+  eval "$(launch_claude completion bash)"
+  ```
+
+Tab then completes the commands, their options and the IDs that fit: running agents after `attach`, `stop` and `ttyd`, stopped ones after `start` and `open`, all registered ones after `set` and `forget`. For a shorter command, add `alias lc=launch_claude` and `complete -F _launch_claude lc` below the `eval` line (the alias needs this second way).
 
 ### Options
 
@@ -222,7 +234,7 @@ Global settings (`config`, section `[launch_claude]`):
 |---|---|---|
 | `claude_config_dir` | not set | `CLAUDE_CONFIG_DIR` for all agents |
 | `remote_control` | `1` | Send `/remote-control <id>` after start |
-| `remote_control_disabled` | not set | Claude config directories (accounts) for which Remote Control is turned off, for example because the account cannot use it. Several: separated by `:`. Agents that use one of them get no `/remote-control` |
+| `remote_control_disabled` | not set | Claude config directories (accounts) for which Remote Control is turned off, for example because the account cannot use it. Several: separated by `:`. The default account is named `~/.claude`. Agents that use one of them get no `/remote-control` |
 | `port_min` | `7700` | First port tried when an agent gets a ttyd port. The port is chosen once and saved |
 | `port_max` | `7799` | Last port tried |
 | `ttyd_interface` | not set | Where ttyd listens (`lo`, an interface name or an IP address). Not set: every interface, so reachable from the network |
@@ -243,7 +255,7 @@ Per-agent settings (`agents/<id>.conf`, section `[agent]`), normally written by 
 
 Details, notes and the exact precedence of each key are in the comments of [`examples/config.example`](examples/config.example) and [`examples/agents/example.conf`](examples/agents/example.conf). A key that is not in these tables is reported as unknown, which catches typos.
 
-Two environment variables override the files: `TTYD_CREDENTIAL` (for `ttyd_credential`) and `REMOTE_CONTROL` (for `remote_control`).
+Two environment variables override the files: `TTYD_CREDENTIAL` (for `ttyd_credential`) and `REMOTE_CONTROL` (`1` or `0`). For that run, `REMOTE_CONTROL` wins over every Remote Control setting, the agent's saved one and the global ones.
 
 Whether `/remote-control` is typed is decided by the first of these that is set: the environment variable `REMOTE_CONTROL`, the agent's own `remote_control`, `remote_control_disabled` (if it lists the agent's Claude config directory: no), the global `remote_control`.
 

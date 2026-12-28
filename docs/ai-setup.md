@@ -69,6 +69,11 @@ launch_claude --version
 launch_claude list                                         # what exists already; do not register it again
 ```
 
+Tab completion in bash is not active after installation. Ask the user whether they want it, and which way:
+
+- If the `bash-completion` package is installed, no shell file changes: `mkdir -p ~/.local/share/bash-completion/completions && launch_claude completion bash > ~/.local/share/bash-completion/completions/launch_claude`. The file is a snapshot; run the command again after every update of the tool.
+- With bash alone: the line `eval "$(launch_claude completion bash)"` in `~/.bashrc`. It always matches the installed version, but it changes one of the user's shell files, so do it only when the user agrees.
+
 Agents that come back after a reboot with their previous conversation:
 
 ```bash
@@ -141,7 +146,7 @@ A start waits up to 60 seconds for the Claude Code input prompt, then types `/re
 ## 8. What the tool does without asking
 
 - On every start it marks the work directory as trusted in Claude Code's `.claude.json`, so that the trust dialog does not block the start. There is no setting to turn this off. Only register directories the user trusts.
-- It types into the session: the `claude` command, `/rename <id>` (mode `continue`), `/remote-control <id>` (unless turned off: `remote_control = 0` globally or for the agent, or the account is listed in `remote_control_disabled`), and Enter for the dialogs above.
+- It types into the session: the `claude` command, `/rename <id>` (mode `continue`), `/remote-control <id>` (unless turned off: by the agent's own `remote_control = 0`; or, when the agent has no `remote_control` of its own, by its account being listed in `remote_control_disabled` or by the global `remote_control = 0`. An agent's own `remote_control = 1` wins over both, and the environment variable `REMOTE_CONTROL` wins over everything), and Enter for the dialogs above.
 - It never kills a program that holds a port, and never touches tmux sessions it did not start.
 
 ## 9. What the tool cannot know

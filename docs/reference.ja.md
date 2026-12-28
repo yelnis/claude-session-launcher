@@ -28,11 +28,12 @@ launch_claude open --once --with-ttyd tmp  # ttyd と ID を付けた使い捨�
 | `--dir <path>` | 作業ディレクトリ(2番目の位置引数と同じ)。既定は、カレントディレクトリ |
 | `--claude-config-dir <path>` | このエージェントだけの `CLAUDE_CONFIG_DIR`。別のアカウントを使うときなど。`default` で指定を外す。[`examples/agents/second-account.conf`](../examples/agents/second-account.conf) を参照 |
 | `--autostart` | `autostart=1` にする |
+| `--remote-control` / `--no-remote-control` | このエージェントの起動後に、`/remote-control` を毎回送る / 送らない。指定は保存される。指定しなければ、設定に従う([add / set](#add--set) を参照)。`--once` では、そのセッションだけに効く |
 
 - 新しい ID は、ディレクトリと、ttyd を指定した場合はポートとともに登録されます。URL が変わらないように、ポートを保存します。
 - ループバック以外に向けて、ttyd 自身のパスワードなしで ttyd を起動したときは、`open` と `start` も、`ttyd` コマンドと同じ警告を表示します(1回の実行につき1度。[ttyd](#ttyd) を参照)。
 - `--mode` は、`open` のオプションではありません。指定すると、`--resume`、`--continue`、`set <id> --mode` を案内するエラーになります。
-- 登録済みの ID は、保存済みの設定で起動します。`--dir`、`--port`、`--with-ttyd` / `--without-ttyd`、`--claude-config-dir`、`--autostart` を指定すると、その値で上書きして保存し、保存したことを表示します。
+- 登録済みの ID は、保存済みの設定で起動します。`--dir`、`--port`、`--with-ttyd` / `--without-ttyd`、`--claude-config-dir`、`--autostart`、`--remote-control` / `--no-remote-control` を指定すると、その値で上書きして保存し、保存したことを表示します。
 - `open` は、`--resume` も `--continue` も付けなければ、**新しい会話**で起動します。この2つは、その起動だけに効きます。`start` のときの動きは、`--mode` で保存します(下記)。
 - すでに起動中のときは、その旨を表示して、何もしません。
 
@@ -46,7 +47,7 @@ launch_claude set coder --mode resume
 
 オプション: `--dir <path>`、`--port <n>`、`--with-ttyd` / `--without-ttyd`、`--claude-config-dir <path>`、`--mode new|resume|continue`、`--autostart` / `--no-autostart`、`--remote-control` / `--no-remote-control` / `--default-remote-control`。
 
-`--remote-control` と `--no-remote-control` は、起動後に `/remote-control` を送るかどうかを、このエージェントの設定として保存します。`--default-remote-control` は保存した指定を消し、全体の設定に従う状態に戻します。Remote Control をまったく使えないアカウントがある場合は、その Claude 設定ディレクトリを全体の設定に一度書きます(`remote_control_disabled = ~/.claude-work`)。このディレクトリを使うエージェントは、オプションを付けなくても、`/remote-control` なしで起動します。次のうち、最初に値があるもので決まります: 環境変数 `REMOTE_CONTROL`、エージェント自身の設定、`remote_control_disabled`、全体の `remote_control`。
+`--remote-control` と `--no-remote-control` は、起動後に `/remote-control` を送るかどうかを、このエージェントの設定として保存します。`--default-remote-control` は保存した指定を消し、全体の設定に従う状態に戻します。Remote Control をまったく使えないアカウントがある場合は、その Claude 設定ディレクトリを全体の設定に一度書きます(`remote_control_disabled = ~/.claude-work`)。このディレクトリを使うエージェントは、オプションを付けなくても、`/remote-control` なしで起動します。次のうち、最初に値があるもので決まります: 環境変数 `REMOTE_CONTROL`、エージェント自身の設定、`remote_control_disabled`(エージェントの Claude 設定ディレクトリが書かれていれば、送らない。複数あるときは `:` で区切り、既定のアカウントは `~/.claude` と書く)、全体の `remote_control`。
 
 ## start
 
@@ -82,7 +83,7 @@ launch_claude ttyd review --off        # 閉じる。エージェントは動い
 
 ## completion
 
-`completion bash` は、bash の補完スクリプトを出力します。`~/.bashrc` から `eval "$(launch_claude completion bash)"` で読み込みます。補完するのは、コマンド、オプション、`--mode` の値、`--dir` のあとのディレクトリ、ID です。ID は `launch_claude completion ids running|stopped|registered` を呼んで取得します(1行に1つ出力されます)。対応しているのは bash だけです。
+`completion bash` は、bash の補完スクリプトを出力します。`~/.bashrc` から `eval "$(launch_claude completion bash)"` で読み込みます。`bash-completion` パッケージが入っていれば、`~/.local/share/bash-completion/completions/launch_claude` に保存する方法もあります。この場合は、ツールを更新するたびに保存し直します([インストール](../README.ja.md#インストール)を参照)。補完するのは、コマンド、オプション、`--mode` の値、`--dir` のあとのディレクトリ、ID です。ID は `launch_claude completion ids running|stopped|registered` を呼んで取得します(1行に1つ出力されます)。対応しているのは bash だけです。
 
 ## stop / forget
 
