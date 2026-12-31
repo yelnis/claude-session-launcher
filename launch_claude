@@ -1373,9 +1373,10 @@ def cmd_restart(argv):
     ids = list(dict.fromkeys(args.ids))
     sessions = managed_sessions()
     me = current_session()
-    # Check everything first, so that nothing is stopped if one ID is wrong.
+    # Check everything first, so that nothing is stopped if one of them cannot be restarted.
     for agent_id in ids:
-        if load_agent(agent_id) is None:
+        agent = load_agent(agent_id)
+        if agent is None:
             raise Error("'%s' is not registered; restart needs a registered agent." % agent_id)
         if agent_id == me:
             raise Error("[%s] is the session this command runs in; nothing was restarted. "
@@ -1383,19 +1384,36 @@ def cmd_restart(argv):
         if agent_id not in sessions and session_exists(agent_id):
             raise Error("[%s] a tmux session of this name exists, but %s did not start it; "
                         "nothing was restarted." % (agent_id, PROG))
+        # What would make the start fail after the stop: better to leave the session running.
+        try:
+            if not agent["dir"] or not os.path.isdir(agent["dir"]):
+                raise Error("[%s] directory %s not found." % (agent_id, agent["dir"] or "(not set)"))
+            if agent["ttyd"]:
+                require("ttyd")
+            if agent["mode"] == "continue":
+                check_dir_free(os.path.realpath(agent["dir"]), agent_id)
+        except Error as e:
+            raise Error("%s\n[%s] could not be started again; nothing was restarted."
+                        % (e, agent_id)) from None
     settings = load_settings()
     status = 0
     for agent_id in ids:
+        stopped = agent_id in sessions or session_exists(ttyd_session(agent_id))
         try:
-            if agent_id in sessions or session_exists(ttyd_session(agent_id)):
+            if stopped:
                 stop_session(agent_id)
             else:
                 info("[%s] was not running." % agent_id)
-            if start_registered(settings, agent_id) != "started":
-                status = 1
+            started = start_registered(settings, agent_id) == "started"
         except Error as e:
             sys.stderr.write("Error: %s\n" % e)
+            started = False
+        if not started:
             status = 1
+            if stopped:
+                # Keep going with the others, as start does; say plainly what is left stopped.
+                warn("[%s] was stopped and did not start again. Once the cause is fixed: %s start %s"
+                     % (agent_id, PROG, agent_id))
     return status
 
 

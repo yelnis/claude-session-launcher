@@ -351,7 +351,8 @@ def test_stop_unknown_is_an_error(lc, capsys):
     assert "neither registered nor a running session" in capsys.readouterr().err
 
 
-def test_restart_stops_then_starts(lc, workdir, capsys):
+def test_restart_stops_then_starts(lc, workdir, monkeypatch, capsys):
+    monkeypatch.setattr(lc, "require", lambda command: None)
     lc.main(["open", "--with-ttyd", "aa"])
     lc.main(["add", "b"])
     lc.fake.launched.clear()
@@ -385,6 +386,55 @@ def test_restart_checks_every_id_before_it_stops_anything(lc, workdir, capsys):
     assert lc.main(["restart"]) == 1
     assert "name the IDs to restart" in capsys.readouterr().err
     assert lc.fake.killed == [] and lc.fake.launched == []
+
+
+def test_restart_stops_nothing_when_a_start_would_fail(lc, workdir, tmp_path, monkeypatch, capsys):
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    lc.main(["open", "aa"])
+    lc.main(["open", "b", str(gone)])
+    lc.main(["open", "--with-ttyd", "c"])
+    lc.main(["open", "d"])
+    lc.main(["set", "d", "--mode", "continue"])
+    lc.fake.launched.clear()
+    lc.fake.killed.clear()
+
+    gone.rmdir()
+    assert lc.main(["restart", "aa", "b"]) == 1
+    err = capsys.readouterr().err
+    assert "[b] directory %s not found." % gone in err and "nothing was restarted" in err
+
+    def no_ttyd(command):
+        if command == "ttyd":
+            raise lc.Error("'ttyd' was not found in PATH.")
+
+    monkeypatch.setattr(lc, "require", no_ttyd)
+    assert lc.main(["restart", "aa", "c"]) == 1
+    assert "'ttyd' was not found" in capsys.readouterr().err
+
+    # 'continue' would pick up the conversation of [aa], which runs in the same directory
+    assert lc.main(["restart", "d"]) == 1
+    assert "[aa] is already running in" in capsys.readouterr().err
+    assert lc.fake.killed == [] and lc.fake.launched == []
+    assert all(lc.session_exists(name) for name in ("aa", "b", "c", "d"))
+
+
+def test_restart_says_which_agent_stayed_stopped(lc, workdir, monkeypatch, capsys):
+    for name in ("aa", "b"):
+        lc.main(["open", name])
+    launch = lc.launch_session
+
+    def launch_session(settings, agent_id, *args, **kwargs):
+        if agent_id == "aa":
+            raise lc.Error("[aa] tmux could not create the session: no space left")
+        return launch(settings, agent_id, *args, **kwargs)
+
+    monkeypatch.setattr(lc, "launch_session", launch_session)
+    assert lc.main(["restart", "aa", "b"]) == 1
+    err = capsys.readouterr().err
+    assert "no space left" in err
+    assert "[aa] was stopped and did not start again. Once the cause is fixed: launch_claude start aa" in err
+    assert not lc.session_exists("aa") and lc.session_exists("b")  # the others are still restarted
 
 
 def test_forget_removes_registration_and_state(lc, workdir):

@@ -102,6 +102,8 @@ None of the tests starts the real Claude Code, and none touches your own setting
 | `test_restart_stops_then_starts` | `restart <id>...` stops each running agent (ttyd first) and starts it again with its saved port and mode; an agent that was not running is started; a repeated ID counts once |
 | `test_restart_refuses_the_own_session_and_restarts_nothing` | Naming the session the command runs in is an error, and the other named agents are not restarted either |
 | `test_restart_checks_every_id_before_it_stops_anything` | An unregistered ID, a tmux session of the user with the same name, or no ID at all is an error, and nothing is stopped |
+| `test_restart_stops_nothing_when_a_start_would_fail` | A missing work directory, a missing `ttyd` for an agent that uses it, or a `continue` agent whose directory another running agent uses: an error that names the cause, and no agent is stopped |
+| `test_restart_says_which_agent_stayed_stopped` | When the start fails after the stop, the exit status is 1, a warning names the agent and the command to start it, and the other agents are still restarted |
 | `test_forget_removes_registration_and_state` | `forget` removes the registration and the state file |
 | `test_forget_running_agent_asks_to_stop` | `forget` refuses a running agent |
 
